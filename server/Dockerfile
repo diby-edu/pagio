@@ -13,17 +13,19 @@ RUN npm run build
 
 FROM node:24-bookworm-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libreoffice-writer libreoffice-calc libreoffice-impress fonts-dejavu fonts-liberation qpdf ghostscript ocrmypdf tesseract-ocr-fra tesseract-ocr-eng \
+ && apt-get install -y --no-install-recommends libreoffice-writer libreoffice-calc libreoffice-impress fonts-dejavu fonts-liberation qpdf ghostscript ocrmypdf tesseract-ocr-fra tesseract-ocr-eng python3-venv \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --system --gid 1500 conversion \
  && useradd --system --uid 1500 --gid 1500 --no-create-home --shell /usr/sbin/nologin conversion
+# Signature numérique des PDF (outil en ligne) : pyHanko, dans son propre environnement Python.
+RUN python3 -m venv /opt/pyhanko && /opt/pyhanko/bin/pip install --no-cache-dir 'pyhanko>=0.25,<1'
 WORKDIR /srv/pagio
 COPY server/package.json server/package-lock.json* ./
 RUN npm ci --omit=dev --no-audit --no-fund || npm install --omit=dev --no-audit --no-fund
 COPY server/src ./src
 COPY --from=dashboard /build/dist ./dist
 # LibreOffice est lancé sous le compte « conversion » (sans droits, sans accès à /data).
-ENV PORT=8787 DATA_DIR=/data DIST_DIR=/srv/pagio/dist SOFFICE_PATH=soffice SOFFICE_UID=1500 NODE_ENV=production
+ENV PYHANKO_PY=/opt/pyhanko/bin/python PORT=8787 DATA_DIR=/data DIST_DIR=/srv/pagio/dist SOFFICE_PATH=soffice SOFFICE_UID=1500 NODE_ENV=production
 VOLUME ["/data"]
 EXPOSE 8787
 HEALTHCHECK --interval=30s --timeout=5s CMD node -e "fetch('http://127.0.0.1:8787/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
