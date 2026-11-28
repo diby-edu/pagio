@@ -132,7 +132,8 @@ fun ToolScreen(tool: Tool, onBack: () -> Unit, onOpen: (File) -> Unit, onContinu
         Column(
             Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         ) {
-            ToolHeader(tool)
+            // Conversion haute fidélité choisie : l'étiquette indique le serveur au lieu de l'appareil.
+            ToolHeader(tool, offline = !((tool == Tool.OFFICE_TO_PDF || tool == Tool.PDF_TO_WORD) && vm.options.useServer))
             if (state is TaskState.Done) {
                 ResultPanel(state.result, onOpen = onOpen,
                     onShare = { context.startActivity(context.container.workspace.shareIntent(state.result.outputs)) },
@@ -158,14 +159,14 @@ fun ToolScreen(tool: Tool, onBack: () -> Unit, onOpen: (File) -> Unit, onContinu
 }
 
 @Composable
-private fun ToolHeader(tool: Tool) {
+private fun ToolHeader(tool: Tool, offline: Boolean = true) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         ToolIcon(tool, 52)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(stringResource(tool.desc), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(4.dp))
-            OfflineBadge(offline = true)
+            OfflineBadge(offline = offline)
         }
     }
 }

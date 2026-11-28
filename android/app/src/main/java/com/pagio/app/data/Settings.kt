@@ -74,7 +74,7 @@ class SettingsStore(private val context: Context) {
         onboardingDone = p[K.onboarding] ?: false,
         favorites = p[K.favorites]?.split(',')?.filter { it.isNotBlank() } ?: AppSettings().favorites,
         ai = AiConfig(
-            type = runCatching { ProviderType.valueOf(p[K.aiType] ?: "NONE") }.getOrDefault(ProviderType.NONE),
+            type = runCatching { ProviderType.valueOf(p[K.aiType] ?: "PAGIO_SERVER") }.getOrDefault(ProviderType.NONE),
             baseUrl = p[K.aiBase] ?: "",
             apiKey = p[K.aiKey]?.let { Secrets.decrypt(it) } ?: "",
             model = p[K.aiModel] ?: "",

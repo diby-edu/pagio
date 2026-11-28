@@ -126,7 +126,8 @@ fun ToolOptionsUi(tool: Tool, vm: ToolViewModel) {
             val serverOk = serverState == ServerState.ONLINE && config.serverConversion
             SwitchRow(stringResource(R.string.use_server), o.useServer && serverOk, { v -> set { it.copy(useServer = v) } },
                 stringResource(if (serverOk) R.string.use_server_d else R.string.use_server_unavailable))
-            InfoCard(stringResource(if (tool == Tool.OFFICE_TO_PDF) R.string.office_local_info else R.string.pdf_word_info))
+            // Explication de la conversion sur l'appareil : seulement quand elle est utilisée.
+            if (!(o.useServer && serverOk)) InfoCard(stringResource(if (tool == Tool.OFFICE_TO_PDF) R.string.office_local_info else R.string.pdf_word_info))
         }
         Tool.HTML_TO_PDF -> {
             SectionTitle(stringResource(R.string.or_web_address))
