@@ -90,3 +90,64 @@ export function MetaEditor({ file, meta, setMeta }: { file: File; meta: p2.Meta 
     </>
   );
 }
+
+/** Modifier : la page s'affiche ; toucher un endroit vide y ajoute un texte, qu'on peut écrire, déplacer, régler, supprimer. */
+export function TextEditor({ file, marks, setMarks }: { file: File; marks: import('../pdf3').TextMark[]; setMarks: (m: import('../pdf3').TextMark[]) => void }) {
+  const [doc, setDoc] = useState<Awaited<ReturnType<typeof import('../preview').openPdf>> | null>(null);
+  const [page, setPage] = useState(1);
+  const [img, setImg] = useState<string | null>(null);
+  const [pageH, setPageH] = useState(842);
+  const [sel, setSel] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  const box = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ id: number; dx: number; dy: number } | null>(null);
+  const en = document.documentElement.lang === 'en';
+  useEffect(() => { let d: typeof doc = null; import('../preview').then((p) => p.openPdf(file)).then((x) => { d = x; setDoc(x); }).catch((e) => setError(e.message)); return () => { d?.destroy(); }; }, [file]);
+  useEffect(() => { if (!doc) return; setImg(null); doc.getPage(page).then((pg) => setPageH(pg.getViewport({ scale: 1 }).height)); import('../preview').then((p) => p.renderPage(doc, page, Math.min(720, (box.current?.clientWidth || 600)))).then(setImg).catch((e) => setError(e.message)); }, [doc, page]);
+  if (error) return <p className="notice error wide">{error}</p>;
+  const cur = marks.find((m) => m.id === sel) || null;
+  const upd = (id: number, p: Partial<import('../pdf3').TextMark>) => setMarks(marks.map((m) => (m.id === id ? { ...m, ...p } : m)));
+  const rel = (e: React.PointerEvent) => { const r = box.current!.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  return (
+    <div className="wide pgw-editor">
+      <div className="row" style={{ flexWrap: 'wrap' }}>
+        <span className="muted small">{en ? 'Tap the page where you want to write.' : 'Touchez la page à l’endroit où écrire.'}</span>
+        {doc && doc.numPages > 1 && <span className="row" style={{ gap: 6 }}>
+          <button type="button" className="btn" disabled={page <= 1} onClick={() => { setPage(page - 1); setSel(null); }}>‹</button>
+          <span className="small">{page} / {doc.numPages}</span>
+          <button type="button" className="btn" disabled={page >= doc.numPages} onClick={() => { setPage(page + 1); setSel(null); }}>›</button>
+        </span>}
+      </div>
+      {cur && <div className="row pgw-edit-tools" style={{ flexWrap: 'wrap', marginTop: 8 }}>
+        <label className="check">{en ? 'Size' : 'Taille'}<select value={cur.size} onChange={(e) => upd(cur.id, { size: Number(e.target.value) })}>{[8, 10, 12, 14, 18, 24, 32].map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
+        <label className="check">{en ? 'Colour' : 'Couleur'}<input type="color" value={cur.color} onChange={(e) => upd(cur.id, { color: e.target.value })} style={{ minHeight: 34, width: 48, padding: 2 }} /></label>
+        <button type="button" className="btn" onClick={() => { setMarks(marks.filter((m) => m.id !== cur.id)); setSel(null); }}>{en ? 'Delete this text' : 'Supprimer ce texte'}</button>
+      </div>}
+      <div ref={box} className="pgw-editpage" style={{ position: 'relative', marginTop: 10, touchAction: drag.current ? 'none' : 'auto' }}
+        onPointerDown={(e) => {
+          if (e.target !== e.currentTarget && !(e.target as HTMLElement).classList.contains('pgw-editimg')) return;
+          const [x, y] = rel(e); const id = Date.now();
+          setMarks([...marks, { id, page, x, y, text: '', size: 14, color: '#14152b' }]); setSel(id);
+        }}
+        onPointerMove={(e) => { if (!drag.current) return; const [x, y] = rel(e); upd(drag.current.id, { x: Math.min(0.98, Math.max(0, x - drag.current.dx)), y: Math.min(0.98, Math.max(0, y - drag.current.dy)) }); }}
+        onPointerUp={() => { drag.current = null; }}>
+        {img ? <img className="pgw-editimg" src={img} alt="" style={{ width: '100%', display: 'block', borderRadius: 8, boxShadow: '0 6px 24px -12px rgba(0,0,0,.4)' }} /> : <p className="muted">{t('working')}</p>}
+        {img && box.current && marks.filter((m) => m.page === page).map((m) => {
+          const scale = box.current!.clientHeight / pageH; // points du PDF → pixels à l'écran
+          return (
+            <div key={m.id} style={{ position: 'absolute', left: `${m.x * 100}%`, top: `${m.y * 100}%`, display: 'flex', alignItems: 'flex-start', gap: 2 }}>
+              <span title={en ? 'Move' : 'Déplacer'} style={{ cursor: 'move', background: '#7a5cf0', color: '#fff', borderRadius: 4, fontSize: 11, padding: '0 4px', touchAction: 'none', userSelect: 'none' }}
+                onPointerDown={(e) => { e.stopPropagation(); (e.target as HTMLElement).setPointerCapture(e.pointerId); const [x, y] = rel(e); drag.current = { id: m.id, dx: x - m.x, dy: y - m.y }; setSel(m.id); }}
+                onPointerMove={(e) => { if (!drag.current) return; const [x, y] = rel(e); upd(m.id, { x: Math.min(0.98, Math.max(0, x - drag.current.dx)), y: Math.min(0.98, Math.max(0, y - drag.current.dy)) }); }}
+                onPointerUp={() => { drag.current = null; }}>⠿</span>
+              <textarea autoFocus={sel === m.id && !m.text} rows={Math.max(1, m.text.split('\n').length)} value={m.text} placeholder={en ? 'Your text' : 'Votre texte'}
+                onFocus={() => setSel(m.id)} onChange={(e) => upd(m.id, { text: e.target.value })}
+                style={{ font: `${Math.max(9, m.size * scale)}px Helvetica, Arial, sans-serif`, color: m.color, background: sel === m.id ? 'rgba(122,92,240,.08)' : 'transparent',
+                  border: sel === m.id ? '1px dashed #7a5cf0' : '1px dashed transparent', padding: '0 2px', minWidth: 60, resize: 'none', overflow: 'hidden', lineHeight: 1.15, outline: 'none' }} />
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

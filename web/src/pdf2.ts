@@ -126,7 +126,7 @@ export async function thumbnails(f: File, width = 140): Promise<string[]> {
 
 // ---------------------------------------------------------------- Texte en PDF, créer un PDF
 /** Caractères hors de la police standard (émojis, alphabets non latins) remplacés, pour ne jamais échouer. */
-const safe = (s: string) => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/[–—]/g, '-')
+export const safe = (s: string) => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/[–—]/g, '-')
   .replace(/\t/g, '    ').replace(/[^\x20-\x7E\xA0-\xFFŒœ€]/g, '?');
 export async function textToPdf(files: File[], size: number): Promise<Out> {
   const doc = await PDFDocument.create();

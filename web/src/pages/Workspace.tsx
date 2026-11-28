@@ -6,9 +6,10 @@ import { ApiError, Config, User, api, getConfig, me, recordUse, session, siteEve
 import { lang, t } from '../i18n';
 import * as pdf from '../pdf';
 import * as p2 from '../pdf2';
+import * as p3 from '../pdf3';
 import { Kind, extOf, fmtSize, handoff, kindOf, openPdf, pdfInfo, renderPage, takeHandoff, zipNames } from '../preview';
 import { TOOLS } from '../tools';
-import { FormFields, MetaEditor, OrganizeEditor, SignPad } from './Extra';
+import { FormFields, MetaEditor, OrganizeEditor, SignPad, TextEditor } from './Extra';
 
 const L = lang === 'en';
 const W = L ? {
@@ -42,6 +43,8 @@ const ACTION: Record<string, [string, string]> = {
   compress: ['Compresser', 'Compress'], repair: ['Réparer', 'Repair'], protect: ['Protéger', 'Protect'], unlock: ['Déverrouiller', 'Unlock'], html_to_pdf: ['Convertir en PDF', 'Convert to PDF'],
   ocr: ['Lancer l’OCR', 'Run OCR'], pdf_to_word: ['Convertir en Word', 'Convert to Word'], pdf_to_ppt: ['Convertir en PowerPoint', 'Convert to PowerPoint'], office_to_pdf: ['Convertir en PDF', 'Convert to PDF'],
   assistant: ['Demander à l’IA', 'Ask the AI'],
+  digital_sign: ['Signer', 'Sign'], verify_sign: ['Vérifier', 'Verify'],
+  extract_images: ['Extraire les images', 'Extract images'], edit: ['Enregistrer', 'Save'], replace_text: ['Remplacer', 'Replace'], redact: ['Masquer', 'Redact'],
 };
 /** Outils proposés après un PDF produit (« Continuer avec… »). */
 const NEXT = ['compress', 'page_numbers', 'watermark', 'sign', 'protect', 'split', 'organize', 'header_footer', 'merge', 'pdf_to_word', 'ocr', 'assistant'];
@@ -120,10 +123,14 @@ export default function Workspace({ id }: { id: string }) {
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
   const [card, setCard] = useState({ size: 'real' as 'real' | 'large', copies: 1 as 1 | 2, gray: false });
+  const [marks, setMarks] = useState<p3.TextMark[]>([]);
+  const [rd, setRd] = useState({ terms: '', email: false, phone: false, iban: false });
+  const [rt, setRt] = useState({ find: '', repl: '', matchCase: false });
+  const [ds, setDs] = useState({ name: '', reason: '', location: '' });
 
   useEffect(() => {
     getConfig().then(setConfig).catch(() => setConfig(null));
-    if (session.token) me().then(setUser).catch(() => setUser(null));
+    if (session.token) me().then((u) => { setUser(u); setDs((d) => (d.name ? d : { ...d, name: u.name || u.email })); }).catch(() => setUser(null));
     fetch('/outils-liens.json').then((r) => r.json()).then(setLinks).catch(() => setLinks({}));
   }, []);
 
@@ -132,7 +139,7 @@ export default function Workspace({ id }: { id: string }) {
     setError(null);
     const fresh: Item[] = list.map((file) => ({ key: `f${++seq}`, file, kind: kindOf(file.name, file.type), url: kindOf(file.name, file.type) === 'image' ? URL.createObjectURL(file) : undefined }));
     setItems((prev) => (tool.multiple ? [...prev, ...fresh] : fresh.slice(0, 1)));
-    setPlan([]); setMeta(null); setFormValues({});
+    setPlan([]); setMeta(null); setFormValues({}); setMarks([]);
     // Miniature et nombre de pages des PDF, l'un après l'autre (le premier apparaît vite).
     (async () => {
       for (const it of fresh) {
@@ -174,7 +181,7 @@ export default function Workspace({ id }: { id: string }) {
   const move = (from: number, to: number) => setItems((prev) => { if (to < 0 || to >= prev.length || from === to) return prev; const n = [...prev]; const [m] = n.splice(from, 1); n.splice(to, 0, m); return n; });
   const reset = () => { items.forEach((x) => x.url && URL.revokeObjectURL(x.url)); if (done) URL.revokeObjectURL(done.url); setItems([]); setDone(null); setStage('pick'); };
 
-  const canRun = !why && (noInput || items.length > 0) && !(tool.id === 'merge' && items.length < 2) && !(needsPages && !pages.trim()) && !(tool.id === 'id_card' && items.length !== 2);
+  const canRun = !why && (noInput || items.length > 0) && !(tool.id === 'replace_text' && !rt.find.trim()) && !(tool.id === 'edit' && !marks.some((m) => m.text.trim())) && !(tool.id === 'merge' && items.length < 2) && !(needsPages && !pages.trim()) && !(tool.id === 'id_card' && items.length !== 2);
 
   async function run() {
     if (!tool) return;
@@ -223,6 +230,10 @@ export default function Workspace({ id }: { id: string }) {
         case 'metadata': if (!meta) throw new Error(t('working')); out = await p2.writeMeta(f, meta); break;
         case 'strip_metadata': out = await p2.stripMeta(f); break;
         case 'id_card': out = await p2.idCard(files[0], files[1], card); break;
+        case 'extract_images': { const x = await p3.extractImages(f); out = x.out; note = L ? `${x.count} image(s) extracted${x.skipped ? `, ${x.skipped} skipped (unsupported format)` : ''}.` : `${x.count} image(s) extraite(s)${x.skipped ? `, ${x.skipped} ignorée(s) (format non pris en charge)` : ''}.`; break; }
+        case 'edit': out = await p3.addTexts(f, marks); break;
+        case 'replace_text': { const x = await p3.replaceText(f, rt.find, rt.repl, rt.matchCase); out = x.out; note = L ? `${x.count} replacement(s).` : `${x.count} remplacement(s).`; break; }
+        case 'redact': if (/\.docx?$/i.test(f.name)) { const x = await p3.redactDocx(f, rd.terms.split('\n'), rd); out = x.out; note = L ? `${x.count} item(s) hidden in the Word document.` : `${x.count} élément(s) masqué(s) dans le document Word.`; break; } { const x = await p3.redact(f, rd.terms.split('\n'), rd); out = x.out; note = L ? `${x.count} item(s) hidden on ${x.pages} page(s).` : `${x.count} élément(s) masqué(s) sur ${x.pages} page(s).`; break; }
         case 'compress': case 'repair': case 'protect': case 'unlock': case 'html_to_pdf': case 'ocr': {
           const op = tool.id;
           if (op === 'protect' && password.length < 4) throw new Error(t('pw_short'));
@@ -236,6 +247,21 @@ export default function Workspace({ id }: { id: string }) {
           out = { name: f.name.replace(/\.[^.]+$/, '') + suffix + '.pdf', bytes, type: 'application/pdf' };
           if (op === 'compress') note = r.note === 'already_small' ? t('already_small') : t('gain', Math.round((1 - bytes.length / f.size) * 100));
           else if (r.note === 'rebuilt') note = t('rebuilt');
+          break;
+        }
+        case 'digital_sign': {
+          if (!ds.name.trim()) throw new Error(L ? 'Enter the signer name.' : 'Indiquez le nom du signataire.');
+          const q = new URLSearchParams({ name: f.name, signer: ds.name.trim(), reason: ds.reason.trim(), location: ds.location.trim() });
+          const r = await srv(`/api/pdf/digital_sign?${q}`).then((x) => { serverStep(); return x; });
+          out = { name: f.name.replace(/\.[^.]+$/, '') + '_signe.pdf', bytes: new Uint8Array(await r.blob.arrayBuffer()), type: 'application/pdf' };
+          note = t('ds_help');
+          break;
+        }
+        case 'verify_sign': {
+          const r = await srv(`/api/pdf/verify_sign?name=${encodeURIComponent(f.name)}`).then((x) => { serverStep(); return x; });
+          const res = JSON.parse(await r.blob.text()) as { signatures: { signer?: string; time?: string; reason?: string; location?: string; intact: boolean; valid: boolean; whole_document?: boolean; self_signed?: boolean; trusted?: boolean; error?: string }[] };
+          answer = verifyReport(res.signatures);
+          out = { name: `${f.name.replace(/\.[^.]+$/, '')}_verification.txt`, bytes: new TextEncoder().encode(answer), type: 'text/plain;charset=utf-8' };
           break;
         }
         case 'pdf_to_word': case 'pdf_to_ppt': case 'office_to_pdf': {
@@ -364,7 +390,7 @@ export default function Workspace({ id }: { id: string }) {
       {stage === 'done' && done && (
         <div className="pgw-done">
           <div className="pgw-ok">{ico.ok}</div>
-          <h3>{done.text ? W.doneTitleText : W.doneTitle}</h3>
+          <h3>{tool.id === 'verify_sign' ? (L ? 'Verification result' : 'Résultat de la vérification') : done.text ? W.doneTitleText : W.doneTitle}</h3>
           <p className="pgw-sub">{done.file.name} · {fmtSize(done.file.size, lang)}{done.info ? ` · ${W.pages(done.info.pages)}` : ''}{done.zip ? ` · ${W.zip(done.zip.length)}` : ''}</p>
           {done.text
             ? <div className="pgw-answer">{done.text}</div>
@@ -454,13 +480,53 @@ export default function Workspace({ id }: { id: string }) {
           <label>{t('position')}<select value={position} onChange={(e) => setPosition(e.target.value as 'bottom' | 'top')}><option value="bottom">{t('bottom')}</option><option value="top">{t('top')}</option></select></label>
           <label>{t('start_at')}<input type="number" min={1} value={startAt} onChange={(e) => setStartAt(Math.max(1, Number(e.target.value) || 1))} /></label>
         </>}
+        {tool!.id === 'digital_sign' && <>
+          <label>{t('ds_name')}<input value={ds.name} onChange={(e) => setDs({ ...ds, name: e.target.value })} maxLength={64} /></label>
+          <label>{t('ds_reason')}<input value={ds.reason} onChange={(e) => setDs({ ...ds, reason: e.target.value })} maxLength={120} placeholder={L ? 'I approve this document' : 'J’approuve ce document'} /></label>
+          <label>{t('ds_location')}<input value={ds.location} onChange={(e) => setDs({ ...ds, location: e.target.value })} maxLength={80} placeholder="Abidjan" /></label>
+          <p className="muted small wide">{t('ds_help')}</p>
+        </>}
+        {tool!.id === 'edit' && f0 && <TextEditor file={f0} marks={marks} setMarks={setMarks} />}
+        {tool!.id === 'redact' && <>
+          <label className="wide">{t('rd_terms')}<textarea rows={3} value={rd.terms} onChange={(e) => setRd({ ...rd, terms: e.target.value })} placeholder={L ? 'John Smith\nAccount 123456' : 'Kouassi Jean\nContrat n° 2024-118'} /></label>
+          <label className="check"><input type="checkbox" checked={rd.email} onChange={(e) => setRd({ ...rd, email: e.target.checked })} />{t('rd_email')}</label>
+          <label className="check"><input type="checkbox" checked={rd.phone} onChange={(e) => setRd({ ...rd, phone: e.target.checked })} />{t('rd_phone')}</label>
+          <label className="check"><input type="checkbox" checked={rd.iban} onChange={(e) => setRd({ ...rd, iban: e.target.checked })} />{t('rd_iban')}</label>
+          <p className="muted small wide">{t('rd_help')}</p>
+        </>}
+        {tool!.id === 'replace_text' && <>
+          <label>{t('rt_find')}<input value={rt.find} onChange={(e) => setRt({ ...rt, find: e.target.value })} /></label>
+          <label>{t('rt_repl')}<input value={rt.repl} onChange={(e) => setRt({ ...rt, repl: e.target.value })} /></label>
+          <label className="check"><input type="checkbox" checked={rt.matchCase} onChange={(e) => setRt({ ...rt, matchCase: e.target.checked })} />{t('rt_case')}</label>
+          <p className="muted small wide">{t('rt_help')}</p>
+        </>}
         {tool!.id === 'assistant' && <label className="wide">{t('question')}<textarea rows={2} value={question} onChange={(e) => setQuestion(e.target.value)} /></label>}
       </>
     );
     // Pas de cadre « Réglages » vide pour les outils sans option.
-    const empty = ['merge', 'images_to_pdf', 'extract_text', 'strip_metadata', 'repair', 'html_to_pdf', 'ocr', 'pdf_to_word', 'pdf_to_ppt', 'office_to_pdf'].includes(tool!.id);
+    const empty = ['merge', 'images_to_pdf', 'extract_text', 'extract_images', 'verify_sign', 'strip_metadata', 'repair', 'html_to_pdf', 'ocr', 'pdf_to_word', 'pdf_to_ppt', 'office_to_pdf'].includes(tool!.id);
     return empty ? null : <div className="pgw-opts"><h4>{W.settings}</h4>{body}</div>;
   }
+}
+
+/** Compte rendu lisible de la vérification des signatures d'un PDF. */
+function verifyReport(sigs: { signer?: string; time?: string; reason?: string; location?: string; intact: boolean; valid: boolean; whole_document?: boolean; self_signed?: boolean; trusted?: boolean; error?: string }[]): string {
+  if (!sigs.length) return L ? 'This PDF contains no digital signature.' : 'Ce PDF ne contient aucune signature numérique.';
+  const when = (s?: string) => (s ? new Date(s).toLocaleString(L ? 'en-GB' : 'fr-FR', { dateStyle: 'long', timeStyle: 'short' }) : '—');
+  const head = L ? `${sigs.length} signature(s) found.` : `${sigs.length} signature(s) trouvée(s).`;
+  return [head, ...sigs.map((s, i) => [
+    '', L ? `Signature ${i + 1}` : `Signature ${i + 1}`,
+    `${L ? 'Signer' : 'Signataire'} : ${s.signer || '—'}`,
+    `${L ? 'Date' : 'Date'} : ${when(s.time)}`,
+    ...(s.reason ? [`${L ? 'Reason' : 'Raison'} : ${s.reason}`] : []), ...(s.location ? [`${L ? 'Place' : 'Lieu'} : ${s.location}`] : []),
+    s.error ? (L ? `✗ Unreadable signature (${s.error})` : `✗ Signature illisible (${s.error})`)
+      : s.intact && s.valid ? (L ? '✓ The document has not been changed since this signature.' : '✓ Le document n’a pas été modifié depuis cette signature.')
+        : (L ? '✗ WARNING: the document was changed after this signature.' : '✗ ATTENTION : le document a été modifié après cette signature.'),
+    ...(s.whole_document === false ? [L ? '⚠ This signature does not cover the whole document (pages or content added afterwards).' : '⚠ Cette signature ne couvre pas tout le document (contenu ajouté ensuite).'] : []),
+    s.trusted ? (L ? '✓ Certificate recognised by a trusted authority.' : '✓ Certificat reconnu par une autorité de confiance.')
+      : s.self_signed ? (L ? 'ℹ Self-signed certificate: it proves integrity, not identity certified by an authority.' : 'ℹ Certificat auto-signé : il prouve que le document est intact, pas une identité certifiée par une autorité.')
+        : (L ? 'ℹ Certificate not checked against an authority (no internet check).' : 'ℹ Certificat non vérifié auprès d’une autorité.'),
+  ].join('\n'))].join('\n');
 }
 
 function Thumb({ item }: { item: Item }) {

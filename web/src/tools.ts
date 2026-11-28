@@ -32,6 +32,12 @@ export const TOOLS: WebTool[] = [
   { id: 'ocr', where: 'server', accept: 'application/pdf,.pdf', multiple: false, icon: 'A', color: '#9333ea' },
   { id: 'pdf_to_word', where: 'server', accept: 'application/pdf,.pdf', multiple: false, icon: 'W', color: '#2563eb' },
   { id: 'pdf_to_ppt', where: 'server', accept: 'application/pdf,.pdf', multiple: false, icon: 'P', color: '#e5484d' },
+  { id: 'extract_images', where: 'local', accept: 'application/pdf,.pdf', multiple: false, icon: '▣', color: '#14a37f' },
+  { id: 'edit', where: 'local', accept: 'application/pdf,.pdf', multiple: false, icon: '✎', color: '#4535c9' },
+  { id: 'replace_text', where: 'local', accept: 'application/pdf,.pdf', multiple: false, icon: '⇆', color: '#0ea5e9' },
+  { id: 'redact', where: 'local', accept: 'application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document', multiple: false, icon: '▬', color: '#14152b' },
+  { id: 'digital_sign', where: 'server', accept: 'application/pdf,.pdf', multiple: false, icon: '✒', color: '#4535c9' },
+  { id: 'verify_sign', where: 'server', accept: 'application/pdf,.pdf', multiple: false, icon: '✓', color: '#14a37f' },
   { id: 'office_to_pdf', where: 'server', accept: '.doc,.docx,.odt,.rtf,.xls,.xlsx,.ods,.csv,.ppt,.pptx,.odp,.txt', multiple: false, icon: 'W', color: '#2563eb' },
   { id: 'assistant', where: 'server', accept: 'application/pdf,.pdf', multiple: false, icon: '✦', color: '#9333ea' },
 ];

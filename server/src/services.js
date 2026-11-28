@@ -123,7 +123,10 @@ const run = (cmd, args, opts) => new Promise((res, rej) => execFile(cmd, args, {
 }));
 
 const GS_LEVELS = { low: '/printer', medium: '/ebook', high: '/screen' };
-export const PDF_OPS = ['compress', 'repair', 'protect', 'unlock', 'html_to_pdf', 'ocr'];
+export const PDF_OPS = ['compress', 'repair', 'protect', 'unlock', 'html_to_pdf', 'ocr', 'digital_sign', 'verify_sign'];
+// Python de pyHanko (signature numérique) : environnement installé dans l'image Docker.
+const PY = () => process.env.PYHANKO_PY || 'python3';
+const SIGN_SCRIPT = new URL('./pdfsign.py', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 
 /** Lance un outil PDF du serveur. opts : { level, password, name }. Renvoie { bytes, note }. */
 export async function pdfTool(op, buffer, opts = {}) {
@@ -169,6 +172,16 @@ export async function pdfTool(op, buffer, opts = {}) {
         if (e.code === 8) throw Object.assign(new Error('Ce PDF est protégé par un mot de passe : déverrouillez-le d’abord.'), { status: 400 });
         throw e;
       }
+    } else if (op === 'digital_sign') {
+      const clip = (v, n) => String(v || '').replace(/[\x00-\x1f]/g, ' ').slice(0, n);
+      try { await run(PY(), [SIGN_SCRIPT, 'sign', input, output, clip(opts.signer, 64), clip(opts.reason, 120), clip(opts.location, 80)], { ...asUser, env: { ...(asUser.env || { PATH: process.env.PATH }), HOME: dir } }); } catch (e) {
+        if (/encrypt|password/i.test(e.message)) throw Object.assign(new Error('Ce PDF est protégé par un mot de passe : déverrouillez-le d’abord.'), { status: 400 });
+        throw e;
+      }
+    } else if (op === 'verify_sign') {
+      const raw = await run(PY(), [SIGN_SCRIPT, 'verify', input], { ...asUser, env: { ...(asUser.env || { PATH: process.env.PATH }), HOME: dir } });
+      const lines = raw.trim().split(String.fromCharCode(10));
+      return { json: JSON.parse(lines[lines.length - 1]) };
     } else if (op === 'unlock') {
       const pwFile = path.join(dir, 'pw.txt');
       fs.writeFileSync(pwFile, String(opts.password || ''));

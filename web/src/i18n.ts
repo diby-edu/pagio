@@ -10,6 +10,18 @@ export function setLang(l: Lang) { lang = l; store.set('pagio.lang', l); documen
 if (!fixed) document.documentElement.lang = lang;
 
 const FR = {
+  t_digital_sign: 'Signature numérique', d_digital_sign: 'Signer un PDF de façon électronique : toute modification après la signature sera détectée.',
+  t_verify_sign: 'Vérifier les signatures', d_verify_sign: 'Savoir si un PDF signé est intact, qui l’a signé et quand.',
+  ds_name: 'Nom du signataire', ds_reason: 'Raison (facultatif)', ds_location: 'Lieu (facultatif)',
+  ds_help: 'Pagio crée un certificat à votre nom pour cette signature. Elle prouve que le document n’a pas été modifié depuis, mais ce n’est pas une signature certifiée par une autorité (comme celle d’un notaire).',
+  t_extract_images: 'Extraire les images', d_extract_images: 'Récupérer les photos et images d’un PDF, en qualité d’origine.',
+  t_edit: 'Modifier un PDF', d_edit: 'Écrire où vous voulez sur les pages : ajouter un nom, une date, une mention.',
+  t_replace_text: 'Remplacer du texte', d_replace_text: 'Chercher un mot ou une phrase et le remplacer partout dans le PDF.',
+  t_redact: 'Masquer une information', d_redact: 'Cacher définitivement des noms, numéros, adresses… sous des bandes noires, dans un PDF ou un Word.',
+  rd_terms: 'Mots ou expressions à masquer (un par ligne)', rd_email: 'Toutes les adresses e-mail', rd_phone: 'Tous les numéros de téléphone', rd_iban: 'Tous les IBAN (comptes bancaires)',
+  rd_help: 'Vous récupérez le même type de fichier. Word : les caractères cachés sont remplacés par des blocs noirs, le reste reste modifiable. PDF : les pages concernées gardent le même aspect, mais leur texte n’est plus sélectionnable (l’information a vraiment disparu) ; les autres pages restent intactes.',
+  rt_find: 'Texte à chercher', rt_repl: 'Remplacer par', rt_case: 'Respecter les majuscules',
+  rt_help: 'Le nouveau texte est écrit à la place de l’ancien, qui est recouvert. Pour faire disparaître une information, utilisez plutôt « Masquer une information ».',
   t_id_card: 'Carte d’identité recto verso', d_id_card: 'Les deux faces d’une carte sur une seule page A4, à la taille réelle, prête à imprimer.',
   card_two: 'Choisissez exactement 2 photos : le recto puis le verso.', card_help: 'Choisissez 2 photos : le recto d’abord, puis le verso (flèches pour changer l’ordre).',
   card_size: 'Taille', card_real: 'Taille réelle (comme une photocopie)', card_large: 'Agrandie (plus lisible)', card_copies: 'Exemplaires sur la page', card_gray: 'Noir et blanc',
@@ -81,6 +93,18 @@ const FR = {
 };
 type Key = keyof typeof FR;
 const EN: Record<Key, string> = {
+  t_digital_sign: 'Digital signature', d_digital_sign: 'Sign a PDF electronically: any change made after signing will be detected.',
+  t_verify_sign: 'Verify signatures', d_verify_sign: 'Find out whether a signed PDF is intact, who signed it and when.',
+  ds_name: 'Signer name', ds_reason: 'Reason (optional)', ds_location: 'Place (optional)',
+  ds_help: 'Pagio creates a certificate in your name for this signature. It proves the document has not been changed since, but it is not a signature certified by an authority (like a notary’s).',
+  t_extract_images: 'Extract images', d_extract_images: 'Get the photos and images out of a PDF, in original quality.',
+  t_edit: 'Edit a PDF', d_edit: 'Write anywhere on the pages: add a name, a date, a note.',
+  t_replace_text: 'Replace text', d_replace_text: 'Find a word or phrase and replace it everywhere in the PDF.',
+  t_redact: 'Redact information', d_redact: 'Permanently hide names, numbers, addresses… under black bars, in a PDF or Word file.',
+  rd_terms: 'Words or phrases to hide (one per line)', rd_email: 'All email addresses', rd_phone: 'All phone numbers', rd_iban: 'All IBANs (bank accounts)',
+  rd_help: 'You get the same type of file back. Word: hidden characters are replaced by black blocks, the rest stays editable. PDF: affected pages look the same but their text can no longer be selected (the information is really gone); other pages stay untouched.',
+  rt_find: 'Text to find', rt_repl: 'Replace with', rt_case: 'Match case',
+  rt_help: 'The new text is written in place of the old one, which is covered. To make information disappear, use “Redact information” instead.',
   t_id_card: 'ID card front and back', d_id_card: 'Both sides of a card on a single A4 page, real size, ready to print.',
   card_two: 'Choose exactly 2 photos: the front, then the back.', card_help: 'Choose 2 photos: the front first, then the back (use the arrows to change the order).',
   card_size: 'Size', card_real: 'Real size (like a photocopy)', card_large: 'Enlarged (easier to read)', card_copies: 'Copies on the page', card_gray: 'Black and white',
