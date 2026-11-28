@@ -106,10 +106,12 @@ Décision : **pas de notifications pour les utilisateurs** ; Firebase sert seule
 ### Étape 4 — Tous les outils en ligne (sauf le scanner, réservé au téléphone)
 - [x] **Vague 1, dans le navigateur** (fait le 25/11) : diviser, organiser (miniatures), extraire le texte, PDF en images,
       texte en PDF, créer un PDF, signer, remplir un formulaire, en-tête et pied de page, propriétés, nettoyer les métadonnées.
-      - [ ] Reste : **extraire les images**, **modifier** (écrire n'importe où sur la page).
+      - [x] **Extraire les images** et **Modifier** (écrire n'importe où) : en ligne le 28/11.
 - [x] **Vague 2, par le serveur** (fait le 25/11, qpdf + Ghostscript) : compresser (3 niveaux), réparer, protéger, déverrouiller,
       HTML en PDF (liens externes retirés par sécurité).
-      - [ ] Reste : **remplacer du texte**, **masquer une information** (caviardage), **signature numérique et vérification**.
+      - [x] **Remplacer du texte**, **Masquer une information** (PDF : pages concernées refaites en image ; Word : caractères
+        remplacés par des blocs noirs, même format rendu), **Signature numérique et vérification** (pyHanko) : en ligne le 28/11.
+      **35 outils sur 40 en ligne** (le reste : scanner, réservé au téléphone, et les outils IA de l'étape 6).
 - [x] **Vague 3** (fait le 25/11) : **OCR** (français et anglais, OCRmyPDF), **PDF en Word**, **PDF en PowerPoint**.
       Correction au passage : LibreOffice refusait d'ouvrir les PDF sous le compte sans droits (mauvais groupe) ; PDF en Word
       remarche aussi pour l'application Android.
