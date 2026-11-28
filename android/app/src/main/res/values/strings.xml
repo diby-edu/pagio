@@ -592,4 +592,14 @@
     <string name="update_title">Pagio %1$s est disponible</string>
     <string name="update_no_notes">Améliorations et corrections.</string>
     <string name="later">Plus tard</string>
+    <string name="t_id_card">Carte d\'identité recto verso</string>
+    <string name="d_id_card">Les deux faces d\'une carte sur une page A4, à la taille réelle</string>
+    <string name="idc_help">Choisissez 2 photos : le recto d\'abord, puis le verso.</string>
+    <string name="idc_two">Choisissez exactement 2 photos : le recto puis le verso.</string>
+    <string name="idc_size">Taille</string>
+    <string name="idc_real">Réelle (comme une photocopie)</string>
+    <string name="idc_large">Agrandie</string>
+    <string name="idc_copies">Exemplaires sur la page</string>
+    <string name="idc_gray">Noir et blanc</string>
+    <string name="idc_done">Recto et verso sur une page A4</string>
 </resources>

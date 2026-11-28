@@ -592,4 +592,14 @@
     <string name="update_title">Pagio %1$s is available</string>
     <string name="update_no_notes">Improvements and fixes.</string>
     <string name="later">Later</string>
+    <string name="t_id_card">ID card front and back</string>
+    <string name="d_id_card">Both sides of a card on one A4 page, real size</string>
+    <string name="idc_help">Choose 2 photos: the front first, then the back.</string>
+    <string name="idc_two">Choose exactly 2 photos: the front, then the back.</string>
+    <string name="idc_size">Size</string>
+    <string name="idc_real">Real (like a photocopy)</string>
+    <string name="idc_large">Enlarged</string>
+    <string name="idc_copies">Copies on the page</string>
+    <string name="idc_gray">Black and white</string>
+    <string name="idc_done">Front and back on one A4 page</string>
 </resources>

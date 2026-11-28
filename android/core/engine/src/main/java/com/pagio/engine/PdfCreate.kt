@@ -49,6 +49,55 @@ data class TextPdfOptions(
 
 object PdfCreate {
 
+    /**
+     * Carte d'identité recto verso sur une page A4 : les deux faces à la taille réelle d'une carte (85,6 × 54 mm), comme
+     * une photocopie, ou agrandies ; 1 ou 2 exemplaires côte à côte ; noir et blanc possible. Une photo prise en hauteur
+     * est couchée pour avoir le sens d'une carte.
+     */
+    fun idCard(front: File, back: File, large: Boolean, copies: Int, gray: Boolean, output: File, ctx: TaskContext = TaskContext.NONE): File {
+        val mm = 72f / 25.4f
+        PDDocument().use { doc ->
+            val faces = listOf(front, back).mapIndexed { i, f ->
+                ctx.progress(i * 0.4f, if (i == 0) "Recto" else "Verso")
+                var bmp = loadBitmap(f, 2000) ?: throw EngineException(EngineError.UNSUPPORTED_FORMAT, "« ${f.name} » n'est pas une image lisible")
+                if (bmp.height > bmp.width) {
+                    val r = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, AMatrix().apply { postRotate(90f) }, true)
+                    if (r !== bmp) bmp.recycle(); bmp = r
+                }
+                if (gray) {
+                    val g = Bitmap.createBitmap(bmp.width, bmp.height, Bitmap.Config.ARGB_8888)
+                    android.graphics.Canvas(g).drawBitmap(bmp, 0f, 0f, android.graphics.Paint().apply {
+                        colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(0f) })
+                    })
+                    bmp.recycle(); bmp = g
+                }
+                val img = JPEGFactory.createFromImage(doc, bmp, 0.9f)
+                val w = bmp.width; val h = bmp.height
+                bmp.recycle()
+                Triple(img, w, h)
+            }
+            val page = PDPage(PDRectangle(595.28f, 841.89f))
+            doc.addPage(page)
+            val boxW = (if (large) 128f else 85.6f) * mm
+            val boxH = (if (large) 81f else 54f) * mm
+            val cols = if (large) 1 else copies.coerceIn(1, 2)
+            val gapX = 15f * mm; val gapY = 20f * mm
+            val totalW = cols * boxW + (cols - 1) * gapX; val totalH = 2 * boxH + gapY
+            val x0 = (595.28f - totalW) / 2f; val yTop = (841.89f + totalH) / 2f
+            PDPageContentStream(doc, page).use { cs ->
+                for (c in 0 until cols) faces.forEachIndexed { i, (img, w, h) ->
+                    val s = minOf(boxW / w, boxH / h)
+                    val dw = w * s; val dh = h * s
+                    val bx = x0 + c * (boxW + gapX); val by = yTop - (i + 1) * boxH - i * gapY
+                    cs.drawImage(img, bx + (boxW - dw) / 2f, by + (boxH - dh) / 2f, dw, dh)
+                }
+            }
+            ctx.progress(0.95f, "Enregistrement…")
+            doc.save(output)
+        }
+        return output
+    }
+
     /** Une image = une page. Respecte l'orientation EXIF des photos. */
     fun imagesToPdf(images: List<File>, opt: ImagePdfOptions, output: File, ctx: TaskContext = TaskContext.NONE): File {
         if (images.isEmpty()) throw EngineException(EngineError.EMPTY_INPUT, "Aucune image sélectionnée")

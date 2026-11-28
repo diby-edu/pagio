@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.automirrored.outlined.RotateRight
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.BorderColor
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CallSplit
@@ -104,6 +105,7 @@ enum class Tool(
 
     // Convertir en PDF
     SCAN("scan", Category.TO_PDF, Icons.Outlined.DocumentScanner, R.string.t_scan, R.string.d_scan, InputKind.NONE, screen = Screen.SCANNER),
+    ID_CARD("id_card", Category.TO_PDF, Icons.Outlined.Badge, R.string.t_id_card, R.string.d_id_card, InputKind.IMAGES, multiple = true, minFiles = 2, isNew = true),
     IMAGES_TO_PDF("images_to_pdf", Category.TO_PDF, Icons.Outlined.PhotoLibrary, R.string.t_images_to_pdf, R.string.d_images_to_pdf, InputKind.IMAGES, multiple = true),
     OFFICE_TO_PDF("office_to_pdf", Category.TO_PDF, Icons.Outlined.Description, R.string.t_office_to_pdf, R.string.d_office_to_pdf, InputKind.OFFICE, multiple = true),
     HTML_TO_PDF("html_to_pdf", Category.TO_PDF, Icons.Outlined.Code, R.string.t_html_to_pdf, R.string.d_html_to_pdf, InputKind.HTML, isNew = true),

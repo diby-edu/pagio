@@ -115,6 +115,10 @@ data class ToolOptions(
     // OCR
     val ocrAlsoTxt: Boolean = true,
     val ocrForce: Boolean = false,
+    // Carte recto verso
+    val idCardLarge: Boolean = false,
+    val idCardCopies: Int = 1,
+    val idCardGray: Boolean = false,
 )
 
 /** Résultat présenté à l'utilisateur. */
@@ -227,6 +231,11 @@ class ToolRunner(private val app: AppContainer) {
                 val text = documentText(first!!, ctx)
                 val f = single("txt", "texte"); f.writeText(text)
                 ToolResult(tool, listOf(f), "${text.length} caractères extraits", report = text.take(4000))
+            }
+            Tool.ID_CARD -> {
+                if (files.size != 2) throw EngineException(EngineError.EMPTY_INPUT, "Choisissez exactement 2 photos : le recto puis le verso.")
+                val f = PdfCreate.idCard(files[0].file, files[1].file, o.idCardLarge, o.idCardCopies, o.idCardGray, outputFile(out, "carte_recto_verso_${stamp()}", "pdf"), ctx)
+                ToolResult(tool, listOf(f), "Recto et verso sur une page A4")
             }
             Tool.IMAGES_TO_PDF -> {
                 val f = PdfCreate.imagesToPdf(files.map { it.file }, ImagePdfOptions(o.pageSize, o.orientation, o.marginPt), outputFile(out, "images_${stamp()}", "pdf"), ctx)

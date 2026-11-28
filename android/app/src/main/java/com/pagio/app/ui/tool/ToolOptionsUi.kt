@@ -106,6 +106,16 @@ fun ToolOptionsUi(tool: Tool, vm: ToolViewModel) {
             SwitchRow(stringResource(R.string.ocr_force), o.ocrForce, { v -> set { it.copy(ocrForce = v) } }, stringResource(R.string.ocr_force_d))
             InfoCard(stringResource(R.string.ocr_info))
         }
+        Tool.ID_CARD -> {
+            InfoCard(stringResource(R.string.idc_help))
+            SectionTitle(stringResource(R.string.idc_size))
+            ChoiceChips(listOf(false to stringResource(R.string.idc_real), true to stringResource(R.string.idc_large)), o.idCardLarge, { v -> set { it.copy(idCardLarge = v) } })
+            if (!o.idCardLarge) {
+                SectionTitle(stringResource(R.string.idc_copies))
+                ChoiceChips(listOf(1 to "1", 2 to "2"), o.idCardCopies, { v -> set { it.copy(idCardCopies = v) } })
+            }
+            SwitchRow(stringResource(R.string.idc_gray), o.idCardGray, { v -> set { it.copy(idCardGray = v) } })
+        }
         Tool.IMAGES_TO_PDF -> {
             PageSizeOptions(o, ::set, allowFit = true)
             SectionTitle(stringResource(R.string.opt_margin))

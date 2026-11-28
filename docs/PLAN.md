@@ -124,9 +124,9 @@ Décision : **pas de notifications pour les utilisateurs** ; Firebase sert seule
 
 ### Étape 5 — Nouveaux outils retenus
 - [x] **Carte d'identité recto verso sur une page** (fait le 25/11 : en ligne, gratuit, illimité ; taille réelle ou agrandie,
-      2 exemplaires possibles, noir et blanc ; page « carte-identite-recto-verso » pour Google). À ajouter dans l'application Android.
-- [ ] **Dossier de candidature** : CV + diplômes + lettre en un seul PDF, **sous la taille maximale** demandée (1 Mo, 2 Mo…).
-- [ ] **Modèles de documents administratifs** : attestations, demandes, procurations, lettres de démission… (formulaire → PDF) ;
+      2 exemplaires possibles, noir et blanc ; page « carte-identite-recto-verso » pour Google). Dans l'application : version 2.4.0 (essai le 28/11, à tester puis publier).
+- [x] (28/11) **Dossier de candidature** : CV + diplômes + lettre en un seul PDF, **sous la taille maximale** demandée (1 Mo, 2 Mo…).
+- [x] (28/11, 8 modèles dont 3 gratuits, une page par modèle sur pagio.site/modeles/…) **Modèles de documents administratifs** : attestations, demandes, procurations, lettres de démission… (formulaire → PDF) ;
       quelques modèles gratuits, tous en Premium ; une page par modèle pour le référencement.
 
 ### Étape 6 — Assistant IA (Premium)
