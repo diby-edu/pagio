@@ -27,7 +27,7 @@ const PARTS: [string, RegExp][] = [
   ['Tarifs', /^(k_price|h_price|p_price|pr_|pf|pp|save|per)/],
   ['Bas de page', /^(h_final|p_final|foot|f_)/],
 ];
-const partOf = (k: string) => PARTS.find(([, re]) => re.test(k))?.[0] || 'Autres textes';
+const partOf = (k: string) => PARTS.find(([, re]) => re.test(k))?.[0] || 'Paiement et bandeau des cookies';
 
 export default function Contents({ canEdit }: { canEdit: boolean }) {
   const [defaults, setDefaults] = useState<Defaults | null>(null);
@@ -71,7 +71,7 @@ export default function Contents({ canEdit }: { canEdit: boolean }) {
     const s = q.toLowerCase();
     return homeVal(k).toLowerCase().includes(s) || defaults.accueil[lang][k].toLowerCase().includes(s);
   });
-  const groups = PARTS.map(([p]) => p).concat('Autres textes').map((p) => [p, homeKeys.filter((k) => partOf(k) === p)] as const).filter(([, ks]) => ks.length);
+  const groups = PARTS.map(([p]) => p).concat('Paiement et bandeau des cookies').map((p) => [p, homeKeys.filter((k) => partOf(k) === p)] as const).filter(([, ks]) => ks.length);
 
   // ---------------------------------------------------------------- Outils
   const td = defaults.outils.find((o) => o.id === tool)!;

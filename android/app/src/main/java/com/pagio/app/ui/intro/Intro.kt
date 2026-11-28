@@ -95,7 +95,10 @@ private val SLIDES = listOf(
 
 /** Écrans de présentation, au tout premier lancement seulement (« Passer » à tout moment). */
 @Composable
-fun Onboarding(onFinish: (skipped: Boolean) -> Unit) {
+fun Onboarding(overrides: Map<String, List<Pair<String, String>>> = emptyMap(), onFinish: (skipped: Boolean) -> Unit) {
+    // Textes modifiés dans le tableau de bord (anglais si le téléphone est en anglais, français sinon), sinon ceux de l'appli.
+    val lang = if (androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "en") "en" else "fr"
+    val custom = overrides[lang].orEmpty()
     val pager = rememberPagerState { SLIDES.size }
     val scope = rememberCoroutineScope()
     val last = pager.currentPage == SLIDES.lastIndex
@@ -111,9 +114,9 @@ fun Onboarding(onFinish: (skipped: Boolean) -> Unit) {
                     Icon(s.icon, null, Modifier.size(64.dp), tint = Color.White)
                 }
                 Spacer(Modifier.height(36.dp))
-                Text(stringResource(s.title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text(custom.getOrNull(i)?.first?.takeIf { it.isNotBlank() } ?: stringResource(s.title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(14.dp))
-                Text(stringResource(s.text), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(custom.getOrNull(i)?.second?.takeIf { it.isNotBlank() } ?: stringResource(s.text), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         val pageLabel = stringResource(R.string.intro_page, pager.currentPage + 1, SLIDES.size)

@@ -63,10 +63,10 @@ Gestion complète :
 - [x] **Codes promo** (remise, Premium offert N jours, nombre d'utilisations), **parrainage**.
 - [x] **Campagnes e-mail** aux utilisateurs (Brevo), avec désinscription.
 - [x] **Support** : répondre aux messages depuis le tableau de bord (réponse envoyée par e-mail), statuts, modèles de réponse.
-- [ ] **Contenus** sans toucher au code : textes et FAQ du site, tarifs affichés, modèles de documents, écrans de présentation.
+- [x] (28/11) **Contenus** sans toucher au code : page « Contenus » du tableau de bord (textes de l'accueil, nom, présentation et FAQ de chaque outil, 4 écrans de présentation de l'appli, français et anglais) ; « Publier » régénère le site sur le serveur. Tarifs : déjà dans « Offres et tarifs ». Modèles de documents : restent dans le code.
 - [x] **Versions** (25/11) : envoyer une nouvelle APK depuis le tableau de bord, notes de version, mise à jour obligatoire, essai, retour en arrière.
 - [x] **Sécurité** : historique des connexions, activités suspectes, blocage d'adresses IP, demandes RGPD (export / suppression).
-- [x] **Recherche globale** (utilisateur, paiement, message). — [ ] Reste : **droits fins** par rôle.
+- [x] **Recherche globale** (utilisateur, paiement, message). — [x] (28/11) **Droits fins** : pour chaque administrateur, 10 zones (aucun accès / voir / modifier), rôles comme point de départ ; menus cachés et serveur qui refuse.
 
 ### Notifications de l'APK admin par Firebase (demandé le 24/11/2026)
 Décision : **pas de notifications pour les utilisateurs** ; Firebase sert seulement à **Pagio Admin**.

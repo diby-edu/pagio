@@ -75,7 +75,7 @@ export default function Admins({ admin }: { admin: Admin }) {
               </tbody>
             </table></div>
             <div className="row gap wrap" style={{ marginTop: 12 }}>
-              <button className="btn primary" onClick={() => { patch(r.id, { perms: edit.perms }, 'Droits enregistrés : appliqués tout de suite (son menu se met à jour quand elle recharge la page)'); setEdit(null); }}>Enregistrer</button>
+              <button className="btn primary" onClick={() => { patch(r.id, { perms: edit.perms }, 'Droits enregistrés : appliqués tout de suite (son menu se met à jour au prochain chargement de la page)'); setEdit(null); }}>Enregistrer</button>
               <button className="btn" onClick={() => { patch(r.id, { perms: null }, 'Droits du rôle rétablis'); setEdit(null); }}>Revenir aux droits du rôle</button>
             </div>
           </Card>

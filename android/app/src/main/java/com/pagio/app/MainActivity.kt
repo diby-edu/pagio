@@ -117,7 +117,8 @@ class MainActivity : ComponentActivity() {
                     // Présentation au tout premier lancement, puis animation du logo à chaque ouverture (pas après une rotation).
                     var intro by rememberSaveable { mutableStateOf(!com.pagio.app.ui.intro.IntroPrefs.seen(this@MainActivity)) }
                     var splash by rememberSaveable { mutableStateOf(true) }
-                    if (intro) com.pagio.app.ui.intro.Onboarding { skipped ->
+                    val remote by c.config.collectAsState()
+                    if (intro) com.pagio.app.ui.intro.Onboarding(remote.intro) { skipped ->
                         com.pagio.app.ui.intro.IntroPrefs.markSeen(this@MainActivity); intro = false
                         c.track("onboarding_done", mapOf("skipped" to skipped))
                     }

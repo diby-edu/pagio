@@ -38,6 +38,8 @@ data class RemoteConfig(
     val serverConversion: Boolean = false,
     val supportEmail: String = "",
     val prices: Prices = Prices(),
+    /** Écrans de présentation modifiés dans le tableau de bord, par langue : (titre, texte), vide = texte de l'appli. */
+    val intro: Map<String, List<Pair<String, String>>> = emptyMap(),
     val fetchedAt: Long = 0,
 ) {
     fun tool(id: String): ToolFlag = tools[id] ?: ToolFlag()
@@ -73,6 +75,12 @@ data class RemoteConfig(
                     Prices(p.optString("currency", "XOF"), p.optInt("week"), p.optInt("month"), p.optInt("year"),
                         p.optInt("ai_pack_credits"), p.optInt("ai_pack_price"), p.optInt("premium_ai_credits"))
                 } ?: Prices(),
+                intro = json.optJSONObject("intro")?.let { o ->
+                    listOf("fr", "en").associateWith { l ->
+                        val a = o.optJSONArray(l)
+                        if (a == null) emptyList() else (0 until a.length()).map { i -> a.optJSONObject(i).let { s -> (s?.optString("t") ?: "") to (s?.optString("d") ?: "") } }
+                    }
+                } ?: emptyMap(),
                 fetchedAt = fetchedAt,
             )
         }
