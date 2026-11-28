@@ -2,24 +2,62 @@
 // « tous les outils » (/outils/, /en/tools/), sitemap.xml, robots.txt, et met à jour le catalogue et le nombre d'outils
 // de la page d'accueil (index.html, entre les repères /*CATALOGUE*/). Lancer depuis la racine du projet :
 //   node server/deploy/site-src/generer.mjs
+// Les textes modifiés dans le tableau de bord (page « Contenus ») sont repris : lus sur pagio.site/api/app/content
+// (ou dans le fichier PAGIO_CONTENUS, quand le serveur publie lui-même). « --defauts » affiche seulement les textes
+// d'origine (JSON), sans rien écrire. Variables utilisées par le serveur : PAGIO_SITE (dossier du site), PAGIO_WEB_SRC
+// (tools.ts et modeles.json), PAGIO_MANIFEST (manifeste de l'outil en ligne), PAGIO_LISTE (pages déjà générées).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FAMILLES, OUTILS } from './outils.mjs';
 
 const ici = path.dirname(fileURLToPath(import.meta.url));
-const SITE = path.resolve(ici, '..', 'site');
 const RACINE = path.resolve(ici, '..', '..', '..');
+const SITE = process.env.PAGIO_SITE || path.resolve(ici, '..', 'site');
+const WEB_SRC = process.env.PAGIO_WEB_SRC || path.join(RACINE, 'web', 'src');
+const DEFAUTS = process.argv.includes('--defauts');
 const BASE = 'https://pagio.site';
 const AUJOURDHUI = new Date().toISOString().slice(0, 10);
 
 // Outils utilisables dans le navigateur (lus dans l'application web) : bouton « Utiliser maintenant ».
-const web = fs.readFileSync(path.join(RACINE, 'web', 'src', 'tools.ts'), 'utf8');
+const web = fs.readFileSync(path.join(WEB_SRC, 'tools.ts'), 'utf8');
 const EN_LIGNE = new Set([...web.matchAll(/\{ id: '([a-z_]+)'/g)].map((m) => m[1]));
 // Outils récents (étoile sur la page d'accueil), comme dans l'application.
 const NOUVEAUX = new Set(['ocr', 'html_to_pdf', 'txt_to_pdf', 'header_footer', 'redact', 'strip_metadata', 'digital_sign', 'verify_sign',
   'assistant', 'translate', 'invoice', 'tables', 'classify']);
 const NB = OUTILS.length;
+
+// ---------------------------------------------------------------- Contenus modifiables (tableau de bord)
+const CHAMPS = ['nom', 'court', 'intro'];
+const ACCUEIL = path.join(SITE, 'index.html');
+// Textes de la page d'accueil : le dictionnaire T de son script (français et anglais), jamais modifié dans le fichier.
+function textesAccueil(html) {
+  const m = html.match(/const T = (\{[\s\S]*?\r?\n {2}\});/);
+  if (!m) throw new Error("Dictionnaire « const T » introuvable dans index.html");
+  const t = new Function(`return ${m[1]}`)();
+  const garder = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => typeof v === 'string'));
+  return { fr: garder(t.fr), en: garder(t.en) };
+}
+if (DEFAUTS) {
+  const accueil = textesAccueil(fs.readFileSync(ACCUEIL, 'utf8'));
+  const outils = OUTILS.map((o) => ({ id: o.id, famille: o.famille, ...Object.fromEntries(['fr', 'en'].map((l) => [l, { ...Object.fromEntries(CHAMPS.map((c) => [c, o[l][c]])), faq: o[l].faq }])) }));
+  process.stdout.write(JSON.stringify({ accueil, outils, familles: FAMILLES }));
+  process.exit(0);
+}
+const CONTENUS = await (async () => {
+  if (process.env.PAGIO_CONTENUS) return fs.existsSync(process.env.PAGIO_CONTENUS) ? JSON.parse(fs.readFileSync(process.env.PAGIO_CONTENUS, 'utf8')) : {};
+  if (process.env.PAGIO_SANS_CONTENUS) return {};
+  // Sans les textes en ligne, une publication depuis l'ordinateur effacerait les modifications faites dans le tableau de bord.
+  const r = await fetch(`${BASE}/api/app/content`).catch((e) => { throw new Error(`Textes du tableau de bord illisibles (${e.message}). PAGIO_SANS_CONTENUS=1 pour générer sans eux.`); });
+  if (!r.ok) throw new Error(`Textes du tableau de bord illisibles (HTTP ${r.status}). PAGIO_SANS_CONTENUS=1 pour générer sans eux.`);
+  return (await r.json()).content || {};
+})();
+for (const o of OUTILS) for (const l of ['fr', 'en']) {
+  const m = CONTENUS.outils?.[o.id]?.[l];
+  if (!m) continue;
+  for (const c of CHAMPS) if (typeof m[c] === 'string' && m[c].trim()) o[l][c] = m[c].trim();
+  if (Array.isArray(m.faq) && m.faq.length) o[l].faq = m.faq.filter((x) => Array.isArray(x) && x[0] && x[1]).map(([qq, r]) => [String(qq), String(r)]);
+}
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const json = (o) => JSON.stringify(o).replace(/</g, '\\u003c');
@@ -29,9 +67,9 @@ const lienOutil = (o) => (EN_LIGNE.has(o.id) ? url(o, 'fr') : null);
 
 // Outil intégré dans sa page (pagio.site/fusionner-pdf/) : fichiers produits par la construction de web/ (npm --prefix
 // web run build), lus dans son manifeste. Sans construction, les pages sont générées sans l'outil (avertissement).
-const MANIFESTE = path.join(RACINE, 'web', 'dist', '.vite', 'manifest.json');
+const MANIFESTE = process.env.PAGIO_MANIFEST || path.join(RACINE, 'web', 'dist', '.vite', 'manifest.json');
 const EMBED = (() => {
-  if (!fs.existsSync(MANIFESTE)) { console.warn("Attention : web/dist absent (lancez d'abord npm --prefix web run build) ; pages sans l'outil intégré."); return null; }
+  if (!fs.existsSync(MANIFESTE)) { if (DEFAUTS) return null; console.warn("Attention : web/dist absent (lancez d'abord npm --prefix web run build) ; pages sans l'outil intégré."); return null; }
   const m = JSON.parse(fs.readFileSync(MANIFESTE, 'utf8'));
   const e = m['src/embed.tsx'];
   if (!e) return null;
@@ -250,7 +288,7 @@ const slugs = OUTILS.flatMap((o) => [o.fr.slug, `en/${o.en.slug}`]);
 if (new Set(slugs).size !== slugs.length) throw new Error('Deux outils ont la même adresse');
 
 // Pages générées précédemment (liste tenue à jour) : retirées avant de régénérer, pour ne pas laisser d'anciennes pages.
-const LISTE = path.join(ici, 'pages-generees.json');
+const LISTE = process.env.PAGIO_LISTE || path.join(ici, 'pages-generees.json');
 for (const ancien of fs.existsSync(LISTE) ? JSON.parse(fs.readFileSync(LISTE, 'utf8')) : []) {
   fs.rmSync(path.join(SITE, ancien), { recursive: true, force: true });
 }
@@ -258,7 +296,7 @@ const generees = [];
 for (const o of OUTILS) for (const l of ['fr', 'en']) { ecrire(url(o, l), pageOutil(o, l)); generees.push(url(o, l).replace(/^\/|\/$/g, '')); }
 for (const l of ['fr', 'en']) { ecrire(listeUrl(l), pageListe(l)); generees.push(listeUrl(l).replace(/^\/|\/$/g, '')); }
 // Une page par modèle de document (français) : l'outil s'ouvre directement sur ce modèle.
-const MODELES = JSON.parse(fs.readFileSync(path.join(RACINE, 'web', 'src', 'modeles.json'), 'utf8')).modeles;
+const MODELES = JSON.parse(fs.readFileSync(path.join(WEB_SRC, 'modeles.json'), 'utf8')).modeles;
 const outilModeles = OUTILS.find((o) => o.id === 'templates');
 for (const m of MODELES) {
   const chemin = `/modeles/${m.slug}/`;
@@ -304,13 +342,24 @@ Sitemap: ${BASE}/sitemap.xml
 `);
 
 // Page d'accueil : catalogue (chaque outil cliquable) et nombre d'outils.
-const accueil = path.join(SITE, 'index.html');
+const accueil = ACCUEIL;
 let html = fs.readFileSync(accueil, 'utf8');
+// Textes modifiés de l'accueil : ajoutés au dictionnaire (bloc /*TEXTES*/), et le français écrit dans la page elle-même
+// pour les moteurs de recherche. Le dictionnaire d'origine reste intact : retirer une modification la défait.
+{
+  const origine = textesAccueil(html);
+  const mod = { fr: {}, en: {} };
+  for (const l of ['fr', 'en']) for (const [k, v] of Object.entries(CONTENUS.accueil?.[l] || {})) if (k in origine[l] && typeof v === 'string' && v.trim()) mod[l][k] = v;
+  const bloc = `/*TEXTES*/Object.assign(T.fr, ${json(mod.fr)}); Object.assign(T.en, ${json(mod.en)});/*FIN TEXTES*/`;
+  html = /\/\*TEXTES\*\/[\s\S]*?\/\*FIN TEXTES\*\//.test(html) ? html.replace(/\/\*TEXTES\*\/[\s\S]*?\/\*FIN TEXTES\*\//, () => bloc) : html.replace('/*CATALOGUE*/', () => `${bloc}\n  /*CATALOGUE*/`);
+  const fr = { ...origine.fr, ...mod.fr };
+  html = html.replace(/(data-i18n="(\w+)"[^>]*>)([^<]*)(<)/g, (all, a, k, _t, b) => (typeof fr[k] === 'string' ? `${a}${esc(fr[k]).replace(/&#39;/g, "'")}${b}` : all));
+}
 const catalogue = (l) => FAMILLES.map((f) => [f[l], OUTILS.filter((o) => o.famille === f.id)
   .map((o) => ({ n: o[l].nom, h: url(o, l), s: NOUVEAUX.has(o.id) ? 1 : 0 }))]);
 const bloc = `/*CATALOGUE*/const CATALOGUE = ${json({ nb: NB, fr: catalogue('fr'), en: catalogue('en') })};/*FIN CATALOGUE*/`;
 if (!/\/\*CATALOGUE\*\/[\s\S]*?\/\*FIN CATALOGUE\*\//.test(html)) throw new Error("Repère /*CATALOGUE*/ absent d'index.html");
-html = html.replace(/\/\*CATALOGUE\*\/[\s\S]*?\/\*FIN CATALOGUE\*\//, bloc);
+html = html.replace(/\/\*CATALOGUE\*\/[\s\S]*?\/\*FIN CATALOGUE\*\//, () => bloc);
 html = html.replace(/\b\d{2}( outils| tools| PDF tools| outils PDF)/g, `${NB}$1`).replace(/data-count="\d+"/, `data-count="${NB}"`);
 fs.writeFileSync(accueil, html);
 

@@ -186,6 +186,7 @@ export function openDb(file) {
     if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
   };
   addColumn('admins', 'totp_secret', 'TEXT');
+  addColumn('admins', 'perms', 'TEXT');
   addColumn('admins', 'totp_enabled', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('admins', 'totp_last_step', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('admins', 'recovery_codes', 'TEXT');

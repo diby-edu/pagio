@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Admin, api, session, setUnauthorizedHandler } from './api';
+import { Admin, api, can, session, setUnauthorizedHandler } from './api';
+import Contents from './pages/Contents';
 import Login from './pages/Login';
 import Overview from './pages/Overview';
 import Users from './pages/Users';
@@ -27,8 +28,7 @@ import Security from './pages/Security';
 import GlobalSearch from './GlobalSearch';
 
 type Go = (page: string) => void;
-type Page = { id: string; label: string; icon: string; group: string; min: Admin['role']; el: (a: Admin, go: Go) => JSX.Element };
-const RANK = { support: 1, admin: 2, owner: 3 } as const;
+type Page = { id: string; label: string; icon: string; group: string; need: string; el: (a: Admin, go: Go) => JSX.Element };
 /** Catégories du menu, dans l'ordre d'affichage (la page sans catégorie reste tout en haut). */
 const GROUPS: { id: string; label: string }[] = [
   { id: 'clients', label: 'Utilisateurs et ventes' },
@@ -44,29 +44,30 @@ function readFolded(): string[] {
 }
 
 const PAGES: Page[] = [
-  { id: 'overview', label: "Vue d'ensemble", icon: '◧', group: '', min: 'support', el: (_a, go) => <Overview go={go} /> },
-  { id: 'users', label: 'Utilisateurs', icon: '◉', group: 'clients', min: 'support', el: (a) => <Users admin={a} /> },
-  { id: 'sales', label: 'Ventes et revenus', icon: '₣', group: 'clients', min: 'support', el: (a) => <Sales canEdit={a.role !== 'support'} /> },
-  { id: 'promo', label: 'Codes promo et parrainage', icon: '%', group: 'clients', min: 'support', el: (a) => <Promo canEdit={a.role !== 'support'} /> },
-  { id: 'campaigns', label: 'Campagnes e-mail', icon: '✉', group: 'clients', min: 'admin', el: (a) => <Campaigns email={a.email} /> },
-  { id: 'plans', label: 'Offres et tarifs', icon: '★', group: 'clients', min: 'admin', el: () => <Plans /> },
-  { id: 'feedback', label: 'Avis et support', icon: '✉', group: 'clients', min: 'support', el: () => <Feedback /> },
-  { id: 'tools', label: 'Outils et limites', icon: '▦', group: 'appli', min: 'support', el: (a) => <Tools admin={a} /> },
-  { id: 'conversions', label: 'Conversions', icon: '⇄', group: 'appli', min: 'support', el: () => <Conversions /> },
-  { id: 'app', label: "Pilotage de l'application", icon: '⚙', group: 'appli', min: 'admin', el: () => <AppControl /> },
-  { id: 'releases', label: "Versions de l'appli", icon: '⇪', group: 'appli', min: 'admin', el: (a) => <Releases owner={a.role === 'owner'} /> },
-  { id: 'ai', label: "Réglages de l'IA", icon: '✦', group: 'ia', min: 'admin', el: () => <AiSettings /> },
-  { id: 'aiusage', label: 'Consommation IA', icon: '◔', group: 'ia', min: 'support', el: () => <AiUsage /> },
-  { id: 'stats', label: 'Statistiques', icon: '▤', group: 'suivi', min: 'support', el: () => <Stats /> },
-  { id: 'events', label: 'Événements', icon: '≡', group: 'suivi', min: 'support', el: () => <Events /> },
-  { id: 'errors', label: 'Erreurs du serveur', icon: '⚠', group: 'suivi', min: 'admin', el: (a) => <Errors admin={a} /> },
-  { id: 'audit', label: "Journal d'audit", icon: '⌂', group: 'suivi', min: 'admin', el: () => <Audit /> },
-  { id: 'mail', label: 'E-mails', icon: '@', group: 'serveur', min: 'admin', el: (a) => <Mail admin={a} /> },
-  { id: 'backups', label: 'Sauvegardes', icon: '⛃', group: 'serveur', min: 'admin', el: (a) => <Backups admin={a} /> },
-  { id: 'system', label: 'Système', icon: '⛁', group: 'serveur', min: 'admin', el: (_a, go) => <System go={go} /> },
-  { id: 'security', label: 'Sécurité', icon: '⛨', group: 'securite', min: 'admin', el: () => <Security /> },
-  { id: 'admins', label: 'Administrateurs', icon: '⚑', group: 'securite', min: 'owner', el: (a) => <Admins admin={a} /> },
-  { id: 'account', label: 'Mon compte et sécurité', icon: '☺', group: 'securite', min: 'support', el: (a) => <Account admin={a} /> },
+  { id: 'overview', label: "Vue d'ensemble", icon: '◧', group: '', need: 'stats:1', el: (_a, go) => <Overview go={go} /> },
+  { id: 'users', label: 'Utilisateurs', icon: '◉', group: 'clients', need: 'users:1', el: (a) => <Users admin={a} /> },
+  { id: 'sales', label: 'Ventes et revenus', icon: '₣', group: 'clients', need: 'payments:1', el: (a) => <Sales canEdit={can(a, 'payments:2')} /> },
+  { id: 'promo', label: 'Codes promo et parrainage', icon: '%', group: 'clients', need: 'payments:1', el: (a) => <Promo canEdit={can(a, 'payments:2')} /> },
+  { id: 'campaigns', label: 'Campagnes e-mail', icon: '✉', group: 'clients', need: 'messages:1', el: (a) => <Campaigns email={a.email} /> },
+  { id: 'plans', label: 'Offres et tarifs', icon: '★', group: 'clients', need: 'settings:2', el: () => <Plans /> },
+  { id: 'feedback', label: 'Avis et support', icon: '✉', group: 'clients', need: 'support:1', el: () => <Feedback /> },
+  { id: 'tools', label: 'Outils et limites', icon: '▦', group: 'appli', need: 'tools:1', el: (a) => <Tools admin={a} /> },
+  { id: 'conversions', label: 'Conversions', icon: '⇄', group: 'appli', need: 'stats:1', el: () => <Conversions /> },
+  { id: 'app', label: "Pilotage de l'application", icon: '⚙', group: 'appli', need: 'settings:2', el: () => <AppControl /> },
+  { id: 'contents', label: 'Contenus du site et de l’appli', icon: '✎', group: 'appli', need: 'content:1', el: (a) => <Contents canEdit={can(a, 'content:2')} /> },
+  { id: 'releases', label: "Versions de l'appli", icon: '⇪', group: 'appli', need: 'releases:1', el: (a) => <Releases owner={can(a, 'releases:2')} /> },
+  { id: 'ai', label: "Réglages de l'IA", icon: '✦', group: 'ia', need: 'settings:2', el: () => <AiSettings /> },
+  { id: 'aiusage', label: 'Consommation IA', icon: '◔', group: 'ia', need: 'stats:1', el: () => <AiUsage /> },
+  { id: 'stats', label: 'Statistiques', icon: '▤', group: 'suivi', need: 'stats:1', el: () => <Stats /> },
+  { id: 'events', label: 'Événements', icon: '≡', group: 'suivi', need: 'stats:1', el: () => <Events /> },
+  { id: 'errors', label: 'Erreurs du serveur', icon: '⚠', group: 'suivi', need: 'system:1', el: (a) => <Errors admin={a} /> },
+  { id: 'audit', label: "Journal d'audit", icon: '⌂', group: 'suivi', need: 'system:1', el: () => <Audit /> },
+  { id: 'mail', label: 'E-mails', icon: '@', group: 'serveur', need: 'settings:2', el: (a) => <Mail admin={a} /> },
+  { id: 'backups', label: 'Sauvegardes', icon: '⛃', group: 'serveur', need: 'system:1', el: (a) => <Backups admin={a} /> },
+  { id: 'system', label: 'Système', icon: '⛁', group: 'serveur', need: 'system:1', el: (_a, go) => <System go={go} /> },
+  { id: 'security', label: 'Sécurité', icon: '⛨', group: 'securite', need: 'system:1', el: () => <Security /> },
+  { id: 'admins', label: 'Administrateurs', icon: '⚑', group: 'securite', need: 'owner', el: (a) => <Admins admin={a} /> },
+  { id: 'account', label: 'Mon compte et sécurité', icon: '☺', group: 'securite', need: '', el: (a) => <Account admin={a} /> },
 ];
 
 export default function App() {
@@ -105,7 +106,7 @@ export default function App() {
   if (checking) return <div className="splash">Connexion…</div>;
   if (!admin) return <Login onLogin={setAdmin} />;
 
-  const visible = PAGES.filter((p) => RANK[admin.role] >= RANK[p.min]);
+  const visible = PAGES.filter((p) => can(admin, p.need));
   const current = visible.find((p) => p.id === page) ?? visible[0];
   const navButton = (p: Page) => (
     <button key={p.id} className={p.id === current.id ? 'active' : ''} onClick={() => { setPage(p.id); setMenuOpen(false); }}>

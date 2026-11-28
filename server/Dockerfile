@@ -23,6 +23,10 @@ WORKDIR /srv/pagio
 COPY server/package.json server/package-lock.json* ./
 RUN npm ci --omit=dev --no-audit --no-fund || npm install --omit=dev --no-audit --no-fund
 COPY server/src ./src
+# Générateur du site (page « Contenus » du tableau de bord) : régénère pagio.site monté dans /site (SITE_DIR).
+COPY server/deploy/site-src ./site-src
+COPY web/src/tools.ts web/src/modeles.json ./web-src/
+ENV SITE_SRC_DIR=/srv/pagio/site-src WEB_SRC_DIR=/srv/pagio/web-src
 COPY --from=dashboard /build/dist ./dist
 # LibreOffice est lancé sous le compte « conversion » (sans droits, sans accès à /data).
 ENV PYHANKO_PY=/opt/pyhanko/bin/python PORT=8787 DATA_DIR=/data DIST_DIR=/srv/pagio/dist SOFFICE_PATH=soffice SOFFICE_UID=1500 NODE_ENV=production

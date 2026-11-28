@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Admin, TOOL_LABELS, User, api, download, fmtBytes, fmtDate, fmtNum } from '../api';
+import { Admin, TOOL_LABELS, User, api, download, fmtBytes, fmtDate, fmtNum, can } from '../api';
 import { Alert, Badge, Card, Empty, Field, Toggle, useFlash } from '../ui';
 import { PaymentForm } from './Sales';
 
@@ -15,7 +15,7 @@ export default function Users({ admin }: { admin: Admin }) {
   const [selected, setSelected] = useState<User | null>(null);
   const [creating, setCreating] = useState(false);
   const [flash, show] = useFlash();
-  const canEdit = admin.role !== 'support';
+  const canEdit = can(admin, 'users:2');
   // Sélection pour les actions groupées (conservée d'une page de résultats à l'autre).
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const toggle = (id: string, on: boolean) => setChecked((c) => { const n = new Set(c); if (on) n.add(id); else n.delete(id); return n; });

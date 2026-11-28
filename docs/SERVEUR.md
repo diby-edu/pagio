@@ -111,7 +111,7 @@ Mettre à jour le serveur après une modification du code (à lancer depuis l'or
 
 ```
 git archive HEAD package.json package-lock.json index.html vite.config.ts tsconfig.json src public server | ssh root@72.62.148.170 "tar -x -C /var/www/pagio/app"
-ssh root@72.62.148.170 "cd /var/www/pagio/app && docker build -f server/Dockerfile -t pagio-server:latest . && docker rm -f pagio && docker run -d --name pagio --restart unless-stopped --memory 1200m -p 127.0.0.1:8787:8787 -v /var/www/pagio/data:/data -v /var/www/pagio/site/telecharger:/telecharger -e RELEASES_DIR=/telecharger -e TRUST_PROXY=1 -e PUBLIC_URL=https://pagio.site pagio-server:latest"
+ssh root@72.62.148.170 "cd /var/www/pagio/app && docker build -f server/Dockerfile -t pagio-server:latest . && docker rm -f pagio && docker run -d --name pagio --restart unless-stopped --memory 1200m -p 127.0.0.1:8787:8787 -v /var/www/pagio/data:/data -v /var/www/pagio/site/telecharger:/telecharger -v /var/www/pagio/site:/site -e SITE_DIR=/site -e RELEASES_DIR=/telecharger -e TRUST_PROXY=1 -e PUBLIC_URL=https://pagio.site pagio-server:latest"
 ```
 
 Créez d'abord une sauvegarde manuelle dans le tableau de bord. Les données ne sont pas dans le conteneur : elles survivent à son remplacement.

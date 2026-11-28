@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Admin, TOOL_LABELS, Tool, api } from '../api';
+import { Admin, TOOL_LABELS, Tool, api, can } from '../api';
 import { Alert, Card, Toggle, useFlash } from '../ui';
 
 const GROUPS: [string, string[]][] = [
@@ -16,7 +16,7 @@ export default function Tools({ admin }: { admin: Admin }) {
   const [tools, setTools] = useState<Tool[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [flash, show] = useFlash();
-  const canEdit = admin.role !== 'support';
+  const canEdit = can(admin, 'tools:2');
 
   useEffect(() => { api<{ tools: Tool[] }>('GET', '/api/admin/tools').then((r) => setTools(r.tools)).catch((e) => setError(e.message)); }, []);
 

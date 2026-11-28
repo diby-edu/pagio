@@ -1,6 +1,8 @@
 // Routes HTTP du serveur Pagio. Les routes /api/app, /api/auth, /api/me, /api/ai et /api/convert servent
 // l'application Android ; les routes /api/admin servent le tableau de bord (rôles owner / admin / support).
+import { ZONES, ROLE_PERMS, permsOf, cleanPerms } from './perms.js';
 import express from 'express';
+import { contentPaths, contentDefaults, cleanContent, countChanges, publishSite } from './content.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -31,7 +33,7 @@ const emailOk = (e) => typeof e === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.tes
  * trustProxy : nombre de proxys de confiance devant le serveur (1 derrière Caddy/Nginx), pour connaître la vraie adresse IP.
  * sendMail : fonction d'envoi des e-mails (Brevo par défaut ; remplacée dans les tests).
  */
-export function createApp({ db, secret, distDir, dataDir = null, trustProxy = false, startedAt = Date.now(), sendMail = sendWithBrevo, checkMailKey = pingBrevo, verifyGoogle = verifyGoogleToken, campaignDelayMs = 300, pushFetch = fetch, releasesDir = null }) {
+export function createApp({ db, secret, distDir, dataDir = null, trustProxy = false, startedAt = Date.now(), sendMail = sendWithBrevo, checkMailKey = pingBrevo, verifyGoogle = verifyGoogleToken, campaignDelayMs = 300, pushFetch = fetch, releasesDir = null, contentDirs = contentPaths() }) {
   const app = express();
   app.disable('x-powered-by');
   if (trustProxy) app.set('trust proxy', trustProxy);
@@ -200,7 +202,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
   }
 
   const ROLES = { support: 1, admin: 2, owner: 3 };
-  function adminAuth(minRole = 'support') {
+  function adminAuth(need = 'support') {
     return (req, res, next) => {
       const p = verifyToken(bearer(req), secret);
       if (p?.kind !== 'admin' || !p.sid) return fail(res, 401, 'Session administrateur expirée');
@@ -209,7 +211,11 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
       if (!sess) return fail(res, 401, 'Session administrateur expirée ou fermée');
       const a = db.prepare('SELECT * FROM admins WHERE id = ? AND active = 1').get(p.sub);
       if (!a) return fail(res, 401, 'Administrateur inconnu ou désactivé');
-      if (ROLES[a.role] < ROLES[minRole]) return fail(res, 403, 'Droits insuffisants pour cette action');
+      // « zone:niveau » (droits fins, voir perms.js) ou un rôle minimum (« owner »).
+      if (need.includes(':')) {
+        const [z, lvl] = need.split(':');
+        if ((permsOf(a)[z] || 0) < Number(lvl)) return fail(res, 403, 'Droits insuffisants pour cette action');
+      } else if (ROLES[a.role] < ROLES[need]) return fail(res, 403, 'Droits insuffisants pour cette action');
       if (Date.now() - sess.last_seen > 60_000) db.prepare('UPDATE admin_sessions SET last_seen = ? WHERE id = ?').run(Date.now(), sess.id);
       req.admin = a;
       req.sessionId = sess.id;
@@ -218,7 +224,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
   }
 
   const recoveryLeft = (a) => { try { return JSON.parse(a.recovery_codes || '[]').length; } catch { return 0; } };
-  const publicAdmin = (a) => ({ id: a.id, email: a.email, name: a.name, role: a.role, totp_enabled: !!a.totp_enabled, recovery_left: a.totp_enabled ? recoveryLeft(a) : 0 });
+  const publicAdmin = (a) => ({ id: a.id, email: a.email, name: a.name, role: a.role, perms: permsOf(a), totp_enabled: !!a.totp_enabled, recovery_left: a.totp_enabled ? recoveryLeft(a) : 0 });
   const revokeSessions = (adminId, exceptId = null) =>
     Number(db.prepare('UPDATE admin_sessions SET revoked = 1 WHERE admin_id = ? AND revoked = 0 AND id != ?').run(adminId, exceptId ?? '').changes);
   // Clé d'IA : la variable d'environnement AI_API_KEY, si elle existe, remplace celle du tableau de bord.
@@ -313,7 +319,37 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
       ga_id: s.ga_id || '',
       prices: { currency: 'XOF', week: s.sales.price_week, month: s.sales.price_month, year: s.sales.price_year,
         ai_pack_credits: s.sales.ai_pack_credits, ai_pack_price: s.sales.ai_pack_price, premium_ai_credits: s.plans.premium.ai_credits },
+      // Écrans de présentation modifiés dans le tableau de bord (texte vide = texte d'origine de l'application).
+      intro: s.content?.intro || { fr: [], en: [] },
     });
+  });
+
+  // Textes modifiés dans le tableau de bord (publics : ce sont ceux du site). Lus par le générateur du site.
+  app.get('/api/app/content', (req, res) => ok(res, { content: getSettings(db).content || {} }));
+
+  // ------------------------------------------------------------- Contenus (tableau de bord)
+  app.get('/api/admin/content', adminAuth('content:1'), async (req, res) => {
+    try {
+      const s = getSettings(db);
+      ok(res, { content: s.content || {}, defaults: await contentDefaults(contentDirs), meta: s.content_meta || null, site: !!contentDirs.siteDir });
+    } catch (e) { fail(res, 500, `Textes d'origine illisibles : ${e.message}`); }
+  });
+  let publishing = false;
+  app.put('/api/admin/content', adminAuth('content:2'), async (req, res) => {
+    if (publishing) return fail(res, 409, 'Une publication est déjà en cours, réessayez dans un instant');
+    publishing = true;
+    try {
+      const content = cleanContent(req.body?.content, await contentDefaults(contentDirs));
+      const before = countChanges(getSettings(db).content);
+      setSetting(db, 'content', content);
+      let site = null;
+      // Le site est régénéré tout de suite ; l'application lit les écrans de présentation à son prochain démarrage.
+      if (contentDirs.siteDir) site = await publishSite(contentDirs, content, dataDir || os.tmpdir());
+      const meta = { at: Date.now(), by: req.admin.email, changes: countChanges(content), published: !!site };
+      setSetting(db, 'content_meta', meta);
+      audit(req.admin, 'content.publish', 'contenus', { textes_modifies: meta.changes, avant: before });
+      ok(res, { ok: true, content, meta, site });
+    } catch (e) { fail(res, 500, `Publication impossible : ${e.message}`); } finally { publishing = false; }
   });
 
   app.post('/api/app/events', userAuth(false), (req, res) => {
@@ -368,7 +404,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
   // ------------------------------------------------------------- Statistiques détaillées de l'application
   // Filtres : pays et version (d'après la dernière ouverture de chaque appareil sur la période), offre du compte.
   // Un « appareil » = une installation de l'application (identifiant aléatoire) ; les outils en ligne ont leur onglet Site.
-  app.get('/api/admin/app-stats', adminAuth(), (req, res) => {
+  app.get('/api/admin/app-stats', adminAuth('stats:1'), (req, res) => {
     const days = int(req.query.days, 1, 395, 30);
     const now = Date.now();
     const since = now - days * DAY;
@@ -476,12 +512,12 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     db.prepare('UPDATE users SET marketing_unsub = 1 WHERE id = ?').run(id);
     res.send(page('Désinscription', '<h1>C\'est fait</h1><p class="ok">Vous ne recevrez plus les e-mails d\'information de Pagio.</p><p class="muted">Les e-mails liés à votre compte (mot de passe oublié, réponses du support) restent envoyés.</p>'));
   });
-  app.get('/api/admin/campaigns', adminAuth('admin'), (req, res) => ok(res, {
+  app.get('/api/admin/campaigns', adminAuth('messages:1'), (req, res) => ok(res, {
     segments: Object.fromEntries(Object.entries(SEGMENTS).map(([k, v]) => [k, { label: v.label, count: segmentUsers(k).length }])),
     campaigns: db.prepare('SELECT * FROM campaigns ORDER BY ts DESC LIMIT 50').all(),
     unsubscribed: db.prepare('SELECT COUNT(*) n FROM users WHERE marketing_unsub = 1').get().n,
   }));
-  app.post('/api/admin/campaigns', adminAuth('admin'), async (req, res) => {
+  app.post('/api/admin/campaigns', adminAuth('messages:2'), async (req, res) => {
     const s = getSettings(db);
     if (!mailReady(s)) return fail(res, 400, 'Les e-mails ne sont pas activés (page E-mails).');
     const subject = String(req.body?.subject || '').trim().slice(0, 150);
@@ -522,7 +558,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
       .run(Date.now(), userId ?? null, String(email || '').slice(0, 200), shortIp(req.ip), String(req.headers['user-agent'] || '').slice(0, 200), okLogin ? 1 : 0, method);
   }
   app.locals.recordLogin = recordLogin;
-  app.get('/api/admin/security', adminAuth('admin'), (req, res) => {
+  app.get('/api/admin/security', adminAuth('system:1'), (req, res) => {
     const since = Date.now() - DAY;
     ok(res, {
       blocked_ips: getSettings(db).blocked_ips,
@@ -531,7 +567,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
       admin_logins: db.prepare("SELECT ts, admin_email, action, target FROM audit WHERE action LIKE 'admin.login%' ORDER BY ts DESC LIMIT 50").all(),
     });
   });
-  app.put('/api/admin/security/blocked', adminAuth('admin'), (req, res) => {
+  app.put('/api/admin/security/blocked', adminAuth('system:2'), (req, res) => {
     const list = Array.isArray(req.body?.ips) ? [...new Set(req.body.ips.map((x) => String(x).trim()).filter((x) => /^[0-9a-fA-F:.x/]{3,45}$/.test(x)))].slice(0, 500) : null;
     if (!list) return fail(res, 400, 'Liste invalide');
     setSetting(db, 'blocked_ips', list);
@@ -554,7 +590,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
       logins: db.prepare('SELECT ts, ip, ua, ok, method FROM user_logins WHERE user_id = ?').all(id),
     };
   };
-  app.get('/api/admin/users/:id/export', adminAuth('admin'), (req, res) => {
+  app.get('/api/admin/users/:id/export', adminAuth('users:2'), (req, res) => {
     const data = exportUser(req.params.id);
     if (!data) return fail(res, 404, 'Utilisateur introuvable');
     audit(req.admin, 'user.export', data.account.email);
@@ -567,7 +603,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
   });
 
   // ------------------------------------------------------------- Recherche globale
-  app.get('/api/admin/search', adminAuth(), (req, res) => {
+  app.get('/api/admin/search', adminAuth('users:1'), (req, res) => {
     const q = String(req.query.q || '').trim().toLowerCase();
     if (q.length < 2) return ok(res, { users: [], payments: [], feedback: [], promo: [] });
     const like = `%${q}%`;
@@ -580,7 +616,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
   });
 
   // Tableau de bord : fréquentation du site sur la période.
-  app.get('/api/admin/site-stats', adminAuth(), (req, res) => {
+  app.get('/api/admin/site-stats', adminAuth('stats:1'), (req, res) => {
     const days = int(req.query.days, 1, 395, 30);
     const since = Date.now() - days * DAY;
     const all = (sql, ...a) => db.prepare(sql).all(...a);
@@ -1017,7 +1053,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
   });
 
   // ------------------------------------------------------------- Statistiques
-  app.get('/api/admin/stats', adminAuth(), (req, res) => {
+  app.get('/api/admin/stats', adminAuth('stats:1'), (req, res) => {
     const days = Math.min(Math.max(Number(req.query.days) || 30, 1), 365);
     const since = Date.now() - days * DAY;
     const one = (sql, ...p) => db.prepare(sql).get(...p);
@@ -1048,7 +1084,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
   });
 
   // ------------------------------------------------------------- Utilisateurs
-  app.get('/api/admin/users', adminAuth(), (req, res) => {
+  app.get('/api/admin/users', adminAuth('users:1'), (req, res) => {
     const q = `%${String(req.query.q || '').toLowerCase()}%`;
     const plan = req.query.plan ? String(req.query.plan) : null;
     const limit = Math.min(Number(req.query.limit) || 50, 200);
@@ -1060,7 +1096,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     ok(res, { total, users: rows.map(publicUser) });
   });
 
-  app.post('/api/admin/users', adminAuth('admin'), (req, res) => {
+  app.post('/api/admin/users', adminAuth('users:2'), (req, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
     if (!emailOk(email)) return fail(res, 400, 'Adresse e-mail invalide');
@@ -1076,13 +1112,13 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     ok(res, { user: publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)) });
   });
 
-  app.patch('/api/admin/users/:id', adminAuth('support'), (req, res) => {
+  app.patch('/api/admin/users/:id', adminAuth('users:1'), (req, res) => {
     const u = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
     if (!u) return fail(res, 404, 'Utilisateur introuvable');
     const b = req.body || {};
     const changes = {};
     const sensitive = ['plan', 'premium_until', 'ai_credits', 'add_credits', 'banned', 'password'].some((k) => k in b);
-    if (sensitive && ROLES[req.admin.role] < ROLES.admin) return fail(res, 403, "Le rôle support ne peut modifier que la note d'un utilisateur");
+    if (sensitive && permsOf(req.admin).users < 2) return fail(res, 403, "Vos droits permettent seulement de modifier la note d'un utilisateur");
     if (b.plan === 'free' || b.plan === 'premium') changes.plan = b.plan;
     if ('premium_until' in b) changes.premium_until = b.premium_until ? String(b.premium_until).slice(0, 10) : null;
     if ('ai_credits' in b) changes.ai_credits = Math.max(0, Math.round(Number(b.ai_credits) || 0));
@@ -1106,7 +1142,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     ok(res, { user: publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(u.id)) });
   });
 
-  app.delete('/api/admin/users/:id', adminAuth('admin'), (req, res) => {
+  app.delete('/api/admin/users/:id', adminAuth('users:2'), (req, res) => {
     const u = db.prepare('SELECT email FROM users WHERE id = ?').get(req.params.id);
     if (!u) return fail(res, 404, 'Utilisateur introuvable');
     eraseUser(req.params.id);
@@ -1115,7 +1151,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
   });
 
   // Fiche complète d'un utilisateur : compte, historique des offres, activité, IA, conversions, messages au support.
-  app.get('/api/admin/users/:id', adminAuth(), (req, res) => {
+  app.get('/api/admin/users/:id', adminAuth('users:1'), (req, res) => {
     const u = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
     if (!u) return fail(res, 404, 'Utilisateur introuvable');
     const since30 = Date.now() - 30 * DAY;
@@ -1134,7 +1170,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
   });
 
   // Actions groupées sur une sélection d'utilisateurs (500 au plus par appel), en une seule transaction.
-  app.post('/api/admin/users/bulk', adminAuth('admin'), (req, res) => {
+  app.post('/api/admin/users/bulk', adminAuth('users:2'), (req, res) => {
     const ids = Array.isArray(req.body?.ids) ? [...new Set(req.body.ids.map(String))].slice(0, 500) : [];
     const action = String(req.body?.action || '');
     if (ids.length === 0) return fail(res, 400, 'Aucun utilisateur sélectionné');
@@ -1174,14 +1210,14 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     ok(res, { updated: done });
   });
 
-  app.get('/api/admin/users/:id/activity', adminAuth(), (req, res) => {
+  app.get('/api/admin/users/:id/activity', adminAuth('users:1'), (req, res) => {
     ok(res, {
       events: db.prepare('SELECT ts, name, tool, ok, app_version FROM events WHERE user_id = ? ORDER BY ts DESC LIMIT 100').all(req.params.id),
       ai: db.prepare('SELECT ts, credits, ok, error FROM ai_usage WHERE user_id = ? ORDER BY ts DESC LIMIT 50').all(req.params.id),
     });
   });
 
-  app.post('/api/admin/credits/refill', adminAuth('admin'), (req, res) => {
+  app.post('/api/admin/credits/refill', adminAuth('users:2'), (req, res) => {
     const s = getSettings(db);
     const r1 = db.prepare("UPDATE users SET ai_credits = MAX(ai_credits, ?) WHERE plan = 'free'").run(s.plans.free.ai_credits || 0);
     const r2 = db.prepare("UPDATE users SET ai_credits = MAX(ai_credits, ?) WHERE plan = 'premium'").run(s.plans.premium.ai_credits || 0);
@@ -1196,7 +1232,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
   const addDays = (isoDay, days) => { const d = new Date(`${isoDay}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); };
   const paymentRow = (p) => ({ ...p, refunded: !!p.refunded });
 
-  app.post('/api/admin/users/:id/payments', adminAuth('admin'), (req, res) => {
+  app.post('/api/admin/users/:id/payments', adminAuth('payments:2'), (req, res) => {
     const u = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
     if (!u) return fail(res, 404, 'Utilisateur introuvable');
     const b = req.body || {};
@@ -1248,7 +1284,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     }
   });
 
-  app.get('/api/admin/payments', adminAuth(), (req, res) => {
+  app.get('/api/admin/payments', adminAuth('payments:1'), (req, res) => {
     const days = int(req.query.days, 1, 3660, 90);
     const since = Date.now() - days * DAY;
     const where = ['ts >= ?']; const args = [since];
@@ -1260,7 +1296,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
   });
 
   // Remboursement : la vente sort des revenus. Le Premium n'est pas retiré automatiquement (à décider compte par compte).
-  app.post('/api/admin/payments/:id/refund', adminAuth('admin'), (req, res) => {
+  app.post('/api/admin/payments/:id/refund', adminAuth('payments:2'), (req, res) => {
     const p = db.prepare('SELECT * FROM payments WHERE id = ?').get(req.params.id);
     if (!p) return fail(res, 404, 'Paiement introuvable');
     if (p.refunded) return fail(res, 400, 'Déjà remboursé');
@@ -1270,7 +1306,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
   });
 
   // Revenus et coût de l'IA sur la période (francs CFA), avec les prix à saisir dans Google Play.
-  app.get('/api/admin/revenue', adminAuth(), (req, res) => {
+  app.get('/api/admin/revenue', adminAuth('payments:1'), (req, res) => {
     const s = getSettings(db).sales;
     const days = int(req.query.days, 1, 3660, 30);
     const since = Date.now() - days * DAY;
@@ -1374,7 +1410,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
   });
 
   // Tableau de bord : codes promo
-  app.get('/api/admin/promo', adminAuth(), (req, res) => {
+  app.get('/api/admin/promo', adminAuth('payments:1'), (req, res) => {
     const codes = db.prepare('SELECT * FROM promo_codes ORDER BY created_at DESC').all();
     const s = getSettings(db).referral;
     ok(res, {
@@ -1387,7 +1423,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
       redemptions: db.prepare('SELECT r.code, r.ts, u.email FROM promo_redemptions r LEFT JOIN users u ON u.id = r.user_id ORDER BY r.ts DESC LIMIT 100').all(),
     });
   });
-  app.post('/api/admin/promo', adminAuth('admin'), (req, res) => {
+  app.post('/api/admin/promo', adminAuth('payments:2'), (req, res) => {
     const b = req.body || {};
     const code = normCode(b.code);
     if (code.length < 3) return fail(res, 400, 'Code : 3 caractères au moins (lettres, chiffres, - et _)');
@@ -1401,7 +1437,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     audit(req.admin, 'promo.create', code, { kind: b.kind, value, max_uses: b.max_uses, expires });
     ok(res, { code: db.prepare('SELECT * FROM promo_codes WHERE code = ?').get(code) });
   });
-  app.patch('/api/admin/promo/:code', adminAuth('admin'), (req, res) => {
+  app.patch('/api/admin/promo/:code', adminAuth('payments:2'), (req, res) => {
     const code = normCode(req.params.code);
     if (!db.prepare('SELECT 1 FROM promo_codes WHERE code = ?').get(code)) return fail(res, 404, 'Code introuvable');
     db.prepare('UPDATE promo_codes SET active = ? WHERE code = ?').run(req.body?.active ? 1 : 0, code);
@@ -1410,7 +1446,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
   });
 
   // ------------------------------------------------------------- Outils
-  app.get('/api/admin/tools', adminAuth(), (req, res) => {
+  app.get('/api/admin/tools', adminAuth('tools:1'), (req, res) => {
     const since = Date.now() - 30 * DAY;
     const count = (name) => Object.fromEntries(db.prepare('SELECT tool, COUNT(*) n FROM events WHERE name = ? AND ts >= ? GROUP BY tool').all(name, since).map((r) => [r.tool, r.n]));
     const usage = count('tool_run');
@@ -1420,7 +1456,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
       .map((t) => ({ ...t, enabled: !!t.enabled, premium: !!t.premium, pdf_premium: !!t.pdf_premium, runs_30d: usage[t.id] || 0, limit_hits_30d: blocked[t.id] || 0 })) });
   });
 
-  app.put('/api/admin/tools/:id', adminAuth('admin'), (req, res) => {
+  app.put('/api/admin/tools/:id', adminAuth('tools:2'), (req, res) => {
     const t = db.prepare('SELECT * FROM tools WHERE id = ?').get(req.params.id);
     if (!t) return fail(res, 404, 'Outil inconnu');
     const b = req.body || {};
@@ -1453,9 +1489,9 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
   };
   const int = (v, min, max, fallback) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(Math.max(n, min), max) : fallback; };
 
-  app.get('/api/admin/settings', adminAuth(), (req, res) => ok(res, { settings: masked(getSettings(db)), libreoffice: libreOfficeAvailable() }));
+  app.get('/api/admin/settings', adminAuth('settings:1'), (req, res) => ok(res, { settings: masked(getSettings(db)), libreoffice: libreOfficeAvailable() }));
 
-  app.put('/api/admin/settings', adminAuth('admin'), (req, res) => {
+  app.put('/api/admin/settings', adminAuth('settings:2'), (req, res) => {
     const b = req.body || {};
     const current = getSettings(db);
     const allowed = ['maintenance', 'maintenance_message', 'announcement', 'announcement_level', 'min_version_code', 'latest_version_name',
@@ -1547,14 +1583,14 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     ok(res, { settings: masked(getSettings(db)) });
   });
 
-  app.post('/api/admin/ai/test', adminAuth('admin'), async (req, res) => {
+  app.post('/api/admin/ai/test', adminAuth('settings:2'), async (req, res) => {
     const s = getSettings(db);
     try { ok(res, { text: (await aiComplete(aiConfig(s), 'Réponds en une phrase courte.', [{ role: 'user', content: 'Dis bonjour en français.' }], 40)).slice(0, 200) }); }
     catch (e) { fail(res, 502, e.message); }
   });
 
   // E-mail d'essai : envoyé avec les réglages enregistrés, à l'adresse indiquée (par défaut celle de l'administrateur).
-  app.post('/api/admin/mail/test', adminAuth('admin'), async (req, res) => {
+  app.post('/api/admin/mail/test', adminAuth('settings:2'), async (req, res) => {
     const s = getSettings(db);
     const to = String(req.body?.to || req.admin.email).trim().toLowerCase();
     if (!emailOk(to)) return fail(res, 400, 'Adresse de destination invalide');
@@ -1566,7 +1602,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
   });
 
   // ------------------------------------------------------------- Événements, avis, journal
-  app.get('/api/admin/events', adminAuth(), (req, res) => {
+  app.get('/api/admin/events', adminAuth('stats:1'), (req, res) => {
     const limit = Math.min(Number(req.query.limit) || 100, 500);
     const offset = Math.max(Number(req.query.offset) || 0, 0);
     const name = req.query.name ? String(req.query.name) : null;
@@ -1581,14 +1617,14 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     });
   });
 
-  app.get('/api/admin/feedback', adminAuth(), (req, res) => {
+  app.get('/api/admin/feedback', adminAuth('support:1'), (req, res) => {
     const replies = db.prepare('SELECT * FROM feedback_replies ORDER BY ts').all();
     const feedback = db.prepare(`SELECT f.*, u.email user_email FROM feedback f LEFT JOIN users u ON u.id = f.user_id ORDER BY f.ts DESC LIMIT 300`).all()
       .map((f) => ({ ...f, replies: replies.filter((r) => r.feedback_id === f.id) }));
     ok(res, { feedback, templates: getSettings(db).support_templates });
   });
   // Répondre à un message : e-mail envoyé à l'adresse du message (ou du compte), réponse possible vers contact@pagio.site.
-  app.post('/api/admin/feedback/:id/reply', adminAuth('support'), async (req, res) => {
+  app.post('/api/admin/feedback/:id/reply', adminAuth('support:2'), async (req, res) => {
     const f = db.prepare('SELECT f.*, u.email user_email FROM feedback f LEFT JOIN users u ON u.id = f.user_id WHERE f.id = ?').get(Number(req.params.id));
     if (!f) return fail(res, 404, 'Message introuvable');
     const message = String(req.body?.message || '').trim().slice(0, 5000);
@@ -1609,7 +1645,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     audit(req.admin, 'feedback.reply', to, { id: f.id, status });
     ok(res, { sent: true, to });
   });
-  app.put('/api/admin/support/templates', adminAuth('admin'), (req, res) => {
+  app.put('/api/admin/support/templates', adminAuth('support:2'), (req, res) => {
     const list = Array.isArray(req.body?.templates) ? req.body.templates : null;
     if (!list) return fail(res, 400, 'Format invalide');
     const clean = list.slice(0, 30).map((t) => ({ title: String(t?.title || '').trim().slice(0, 60), body: String(t?.body || '').trim().slice(0, 3000) })).filter((t) => t.title && t.body);
@@ -1617,7 +1653,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     audit(req.admin, 'support.templates', null, { count: clean.length });
     ok(res, { templates: clean });
   });
-  app.patch('/api/admin/feedback/:id', adminAuth(), (req, res) => {
+  app.patch('/api/admin/feedback/:id', adminAuth('support:2'), (req, res) => {
     const status = ['nouveau', 'en cours', 'traité'].includes(req.body?.status) ? req.body.status : null;
     if (!status) return fail(res, 400, 'Statut invalide');
     db.prepare('UPDATE feedback SET status = ? WHERE id = ?').run(status, Number(req.params.id));
@@ -1625,14 +1661,18 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     ok(res, { ok: true });
   });
 
-  app.get('/api/admin/audit', adminAuth('admin'), (req, res) => ok(res, { audit: db.prepare('SELECT * FROM audit ORDER BY ts DESC LIMIT 500').all() }));
+  app.get('/api/admin/audit', adminAuth('system:1'), (req, res) => ok(res, { audit: db.prepare('SELECT * FROM audit ORDER BY ts DESC LIMIT 500').all() }));
 
-  app.get('/api/admin/resets', adminAuth('support'), (req, res) => ok(res, {
+  app.get('/api/admin/resets', adminAuth('support:1'), (req, res) => ok(res, {
     resets: db.prepare('SELECT id, email, reset_expires FROM users WHERE reset_token IS NOT NULL AND reset_expires > ? ORDER BY reset_expires DESC').all(Date.now()),
   }));
 
   // ------------------------------------------------------------- Administrateurs
-  app.get('/api/admin/admins', adminAuth('owner'), (req, res) => ok(res, { admins: db.prepare('SELECT id, email, name, role, active, created_at, last_login, totp_enabled FROM admins ORDER BY id').all() }));
+  app.get('/api/admin/admins', adminAuth('owner'), (req, res) => ok(res, {
+    zones: ZONES, role_perms: ROLE_PERMS,
+    admins: db.prepare('SELECT id, email, name, role, perms, active, created_at, last_login, totp_enabled FROM admins ORDER BY id').all()
+      .map((a) => ({ ...a, perms: permsOf(a), custom: !!a.perms })),
+  }));
 
   app.post('/api/admin/admins', adminAuth('owner'), (req, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
@@ -1653,6 +1693,11 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     const role = ['owner', 'admin', 'support'].includes(req.body?.role) ? req.body.role : a.role;
     const active = 'active' in (req.body || {}) ? (req.body.active ? 1 : 0) : a.active;
     db.prepare('UPDATE admins SET role = ?, active = ? WHERE id = ?').run(role, active, a.id);
+    // Droits fins : un objet { zone: 0|1|2 } ou null pour revenir aux droits du rôle. Changer de rôle les remet à zéro.
+    if ('perms' in (req.body || {}) || role !== a.role) {
+      const p = 'perms' in (req.body || {}) ? cleanPerms(req.body.perms) : null;
+      db.prepare('UPDATE admins SET perms = ? WHERE id = ?').run(p ? JSON.stringify(p) : null, a.id);
+    }
     if (req.body?.password) {
       if (String(req.body.password).length < 10) return fail(res, 400, 'Mot de passe : 10 caractères minimum');
       db.prepare('UPDATE admins SET password_hash = ? WHERE id = ?').run(hashPassword(String(req.body.password)), a.id);
@@ -1661,6 +1706,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     if (req.body?.reset_2fa) db.prepare('UPDATE admins SET totp_enabled = 0, totp_secret = NULL, totp_last_step = 0, recovery_codes = NULL WHERE id = ?').run(a.id);
     // Tout changement d'accès ferme les sessions ouvertes de la personne concernée.
     if (a.id !== req.admin.id && (req.body?.password || req.body?.reset_2fa || !active || role !== a.role)) revokeSessions(a.id);
+    if ('perms' in (req.body || {})) audit(req.admin, 'admin.perms', a.email, req.body.perms ? cleanPerms(req.body.perms) : { droits: 'ceux du rôle' });
     audit(req.admin, 'admin.update', a.email, { role, active: !!active, password: req.body?.password ? 'réinitialisé' : undefined, double_auth: req.body?.reset_2fa ? 'retirée' : undefined });
     ok(res, { ok: true });
   });
@@ -1670,12 +1716,12 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
   // (une sauvegarde contient tous les comptes).
   const needBackups = (req, res, next) => (backupsDir ? next() : fail(res, 501, 'Les sauvegardes ne sont pas disponibles sur ce serveur (dossier de données non configuré)'));
 
-  app.get('/api/admin/backups', adminAuth('admin'), needBackups, (req, res) => {
+  app.get('/api/admin/backups', adminAuth('system:1'), needBackups, (req, res) => {
     const s = getSettings(db);
     ok(res, { backups: listBackups(backupsDir), settings: s.backup, dir: backupsDir });
   });
 
-  app.post('/api/admin/backups', adminAuth('admin'), needBackups, (req, res) => {
+  app.post('/api/admin/backups', adminAuth('system:2'), needBackups, (req, res) => {
     try {
       const b = createBackup(db, backupsDir, 'manuelle');
       audit(req.admin, 'backup.create', b.name, { bytes: b.bytes });
@@ -1709,7 +1755,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     ok(res, { deleted: true });
   });
 
-  app.post('/api/admin/backups/:name/verify', adminAuth('admin'), needBackups, (req, res) => {
+  app.post('/api/admin/backups/:name/verify', adminAuth('system:2'), needBackups, (req, res) => {
     const file = backupPath(backupsDir, req.params.name);
     if (!file) return fail(res, 404, 'Sauvegarde introuvable');
     try { ok(res, { ok: true, counts: verifyBackup(file) }); } catch (e) { fail(res, 400, e.message); }
@@ -1732,7 +1778,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
   const period = (req) => { const days = Math.min(Math.max(Number(req.query.days) || 30, 1), 365); return { days, since: Date.now() - days * DAY }; };
   const dayOf = "strftime('%Y-%m-%d', ts / 1000, 'unixepoch')";
 
-  app.get('/api/admin/errors', adminAuth('admin'), (req, res) => {
+  app.get('/api/admin/errors', adminAuth('system:1'), (req, res) => {
     const limit = Math.min(Number(req.query.limit) || 100, 500);
     const offset = Math.max(Number(req.query.offset) || 0, 0);
     const source = req.query.source ? String(req.query.source) : null;
@@ -1752,7 +1798,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     ok(res, { deleted: Number(r.changes) });
   });
 
-  app.get('/api/admin/conversions', adminAuth(), (req, res) => {
+  app.get('/api/admin/conversions', adminAuth('stats:1'), (req, res) => {
     const { days, since } = period(req);
     ok(res, {
       days, libreoffice: libreOfficeAvailable(), running: runningConversions, waiting: waiting.length, queue: queueStats,
@@ -1764,7 +1810,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     });
   });
 
-  app.get('/api/admin/ai-usage', adminAuth(), (req, res) => {
+  app.get('/api/admin/ai-usage', adminAuth('stats:1'), (req, res) => {
     const { days, since } = period(req);
     const s = getSettings(db);
     ok(res, {
@@ -1889,7 +1935,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     return out.sort((a, b) => rank[a.level] - rank[b.level]);
   }
 
-  app.get('/api/admin/alerts', adminAuth(), (req, res) => ok(res, { alerts: alerts() }));
+  app.get('/api/admin/alerts', adminAuth('stats:1'), (req, res) => ok(res, { alerts: alerts() }));
 
   // ------------------------------------------------------------- Versions de l'application (APK)
   // Envoi d'une APK depuis le tableau de bord : vérifiée (paquet com.pagio.app, numéro saisi), enregistrée dans le
@@ -1907,8 +1953,8 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     if (!s.update_url) setSetting(db, 'update_url', `${publicUrl(s) || 'https://pagio.site'}/telecharger/pagio.apk`);
     if (mandatory) setSetting(db, 'min_version_code', info.code);
   };
-  app.get('/api/admin/releases', adminAuth('admin'), (req, res) => ok(res, releaseState()));
-  app.post('/api/admin/releases', adminAuth('owner'), express.raw({ type: '*/*', limit: '300mb' }), (req, res) => {
+  app.get('/api/admin/releases', adminAuth('releases:1'), (req, res) => ok(res, releaseState()));
+  app.post('/api/admin/releases', adminAuth('releases:2'), express.raw({ type: '*/*', limit: '300mb' }), (req, res) => {
     if (!releasesDir || !fs.existsSync(releasesDir)) return fail(res, 503, "Le dossier des téléchargements n'est pas relié au serveur");
     const version = String(req.query.version || '').trim();
     const essai = req.query.essai === '1';
@@ -1929,7 +1975,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
       fail(res, e.status || 500, e.message);
     }
   });
-  app.post('/api/admin/releases/current', adminAuth('owner'), (req, res) => {
+  app.post('/api/admin/releases/current', adminAuth('releases:2'), (req, res) => {
     try {
       const info = makeCurrent(releasesDir, String(req.body?.file || ''));
       announce(req, info, req.body?.notes ?? '', req.body?.mandatory === true);
@@ -1937,13 +1983,13 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
       ok(res, releaseState());
     } catch (e) { fail(res, e.status || 500, e.message); }
   });
-  app.put('/api/admin/releases/notes', adminAuth('owner'), (req, res) => {
+  app.put('/api/admin/releases/notes', adminAuth('releases:2'), (req, res) => {
     const s = getSettings(db);
     setSetting(db, 'release_notes', { version: s.latest_version_name, notes: String(req.body?.notes || '').slice(0, 2000), date: new Date().toISOString().slice(0, 10) });
     audit(req.admin, 'release.notes', s.latest_version_name);
     ok(res, releaseState());
   });
-  app.delete('/api/admin/releases/:file', adminAuth('owner'), (req, res) => {
+  app.delete('/api/admin/releases/:file', adminAuth('releases:2'), (req, res) => {
     try { removeRelease(releasesDir, req.params.file); audit(req.admin, 'release.delete', req.params.file); ok(res, releaseState()); }
     catch (e) { fail(res, e.status || 500, e.message); }
   });
@@ -2180,13 +2226,13 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     if (sent && !force) setSetting(db, 'weekly_report_sent', week);
     return sent;
   };
-  app.post('/api/admin/report/send', adminAuth('admin'), async (req, res) => {
+  app.post('/api/admin/report/send', adminAuth('messages:2'), async (req, res) => {
     const sent = await app.locals.sendWeeklyReport({ force: true });
     if (!sent) return fail(res, 400, "Rapport non envoyé : vérifiez les e-mails (clé Brevo, expéditeur) et l'adresse de réception des alertes (page E-mails).");
     audit(req.admin, 'report.send', getSettings(db).mail.alerts_to);
     ok(res, { sent: true });
   });
-  app.get('/api/admin/report/preview', adminAuth('admin'), (req, res) => ok(res, { report: weeklyNumbers() }));
+  app.get('/api/admin/report/preview', adminAuth('messages:1'), (req, res) => ok(res, { report: weeklyNumbers() }));
 
   // ------------------------------------------------------------- Mesures du VPS (relevées chaque minute par le gardien)
   // Fichier data/gardien/mesures.jsonl : une ligne par minute (30 jours). Relu seulement s'il a changé.
@@ -2246,7 +2292,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     });
   }
 
-  app.get('/api/admin/system/metrics', adminAuth('admin'), (req, res) => {
+  app.get('/api/admin/system/metrics', adminAuth('system:1'), (req, res) => {
     const range = RANGES[req.query.range] ? String(req.query.range) : '24h';
     const { ms, step } = RANGES[range];
     const now = Date.now();
@@ -2296,7 +2342,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     });
   });
 
-  app.get('/api/admin/system', adminAuth('admin'), (req, res) => {
+  app.get('/api/admin/system', adminAuth('system:1'), (req, res) => {
     const file = db.prepare('PRAGMA database_list').all()[0]?.file;
     ok(res, {
       node: process.version, uptime_s: Math.round((Date.now() - startedAt) / 1000),
@@ -2327,7 +2373,7 @@ export function createApp({ db, secret, distDir, dataDir = null, trustProxy = fa
     ok(res, { deleted: Number(r.changes) });
   });
 
-  app.get('/api/admin/export/users.csv', adminAuth('admin'), (req, res) => {
+  app.get('/api/admin/export/users.csv', adminAuth('users:2'), (req, res) => {
     const rows = db.prepare('SELECT id, email, name, plan, premium_until, ai_credits, banned, created_at, last_seen, total_tasks FROM users ORDER BY created_at').all();
     // Une cellule commençant par = + - @ est exécutée comme une formule par Excel : un client nommé
     // « =HYPERLINK(...) » piégerait l'administrateur qui ouvre l'export. On la préfixe d'une apostrophe.
