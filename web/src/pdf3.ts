@@ -201,7 +201,7 @@ export async function addTexts(f: File, marks: TextMark[]): Promise<Out> {
 
 // ---------------------------------------------------------------- Masquer dans un document Word (.docx)
 /** Lit les fichiers d'une archive ZIP (un .docx en est une). */
-async function unzip(buf: Uint8Array): Promise<{ name: string; data: Uint8Array }[]> {
+export async function unzipEntries(buf: Uint8Array): Promise<{ name: string; data: Uint8Array }[]> {
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
@@ -230,7 +230,7 @@ export async function redactDocx(f: File, terms: string[], opts: { email: boolea
   if (!terms.some((t) => t.trim()) && !extra.length) throw new Error('Indiquez au moins un mot à masquer ou cochez un type d’information.');
   if (/\.doc$/i.test(f.name)) throw new Error('Ancien format Word (.doc) : enregistrez-le en .docx, ou convertissez-le d’abord en PDF.');
   const find = matcher(terms, extra);
-  const entries = await unzip(new Uint8Array(await f.arrayBuffer()));
+  const entries = await unzipEntries(new Uint8Array(await f.arrayBuffer()));
   let count = 0;
   for (const e of entries) {
     if (!/^word\/(document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$/.test(e.name)) continue;

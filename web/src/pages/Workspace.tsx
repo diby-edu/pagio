@@ -11,6 +11,8 @@ import { Kind, extOf, fmtSize, handoff, kindOf, openPdf, pdfInfo, renderPage, ta
 import { TOOLS } from '../tools';
 import MODELES from '../modeles.json';
 import { FormFields, MetaEditor, OrganizeEditor, SignPad, TextEditor } from './Extra';
+import PdfChat from './PdfChat';
+import * as ai from '../ai';
 
 const L = lang === 'en';
 const W = L ? {
@@ -44,6 +46,7 @@ const ACTION: Record<string, [string, string]> = {
   compress: ['Compresser', 'Compress'], repair: ['Réparer', 'Repair'], protect: ['Protéger', 'Protect'], unlock: ['Déverrouiller', 'Unlock'], html_to_pdf: ['Convertir en PDF', 'Convert to PDF'],
   ocr: ['Lancer l’OCR', 'Run OCR'], pdf_to_word: ['Convertir en Word', 'Convert to Word'], pdf_to_ppt: ['Convertir en PowerPoint', 'Convert to PowerPoint'], office_to_pdf: ['Convertir en PDF', 'Convert to PDF'],
   assistant: ['Demander à l’IA', 'Ask the AI'],
+  invoice: ['Extraire vers Excel', 'Extract to Excel'], translate: ['Traduire', 'Translate'],
   application_file: ['Créer le dossier', 'Create the file'], templates: ['Créer le document', 'Create the document'],
   digital_sign: ['Signer', 'Sign'], verify_sign: ['Vérifier', 'Verify'],
   extract_images: ['Extraire les images', 'Extract images'], edit: ['Enregistrer', 'Save'], replace_text: ['Remplacer', 'Replace'], redact: ['Masquer', 'Redact'],
@@ -97,7 +100,7 @@ export default function Workspace({ id, modele }: { id: string; modele?: string 
   const [done, setDone] = useState<Done | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [over, setOver] = useState(false);
-  const [view, setView] = useState<{ file: File; kind: Kind } | null>(null);
+  const [view, setView] = useState<{ file: File; kind: Kind; page?: number } | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [dragTo, setDragTo] = useState<number | null>(null);
   const [credits, setCredits] = useState<number | null>(null);
@@ -132,6 +135,8 @@ export default function Workspace({ id, modele }: { id: string; modele?: string 
   const [rt, setRt] = useState({ find: '', repl: '', matchCase: false });
   const [ds, setDs] = useState({ name: '', reason: '', location: '' });
   const [af, setAf] = useState({ max: 1048576, title: '' });
+  const [ex, setEx] = useState({ kind: 'facture', cols: '' });
+  const [tr, setTr] = useState(L ? 'French' : 'anglais');
   const [tplSlug, setTplSlug] = useState<string | null>(modele && LISTE_MODELES.some((m) => m.slug === modele) ? modele : null);
   const [tplValues, setTplValues] = useState<Record<string, string>>(() => ({ date: new Date().toISOString().slice(0, 10) }));
 
@@ -245,6 +250,30 @@ export default function Workspace({ id, modele }: { id: string; modele?: string 
           const size = fmtSize(x.out.bytes.length, lang);
           note = x.reduced ? (L ? `File lightened to ${size} to stay under the limit: everything is readable, text is no longer selectable.` : `Dossier allégé à ${size} pour tenir sous la limite : tout reste lisible, le texte n’est plus sélectionnable.`)
             : (L ? `File size: ${size}.` : `Taille du dossier : ${size}.`);
+          break;
+        }
+        case 'invoice': {
+          const x = await ai.extractToExcel(files, ex.kind, ex.cols.split(','), (label) => { now = label; push(); });
+          out = x.out; if (x.credits !== null) { setCredits(x.credits); if (user) setUser({ ...user, ai_credits: x.credits }); }
+          note = L ? `${x.rows} row(s) extracted. Check the figures before using them.` : `${x.rows} ligne(s) extraite(s). Vérifiez les chiffres avant de les utiliser.`;
+          break;
+        }
+        case 'translate': {
+          const step = (label: string) => { now = label; push(); };
+          let src: Blob = f; let name = f.name;
+          if (/\.pdf$/i.test(f.name)) {
+            step(L ? 'Converting the PDF to Word' : 'Conversion du PDF en Word');
+            const r = await sendFile(`/api/convert?to=docx&name=${encodeURIComponent(f.name)}`, f, { authorization: `Bearer ${session.token}`, 'content-type': 'application/octet-stream' }, () => {});
+            src = r.blob; name = f.name.replace(/\.pdf$/i, '.docx');
+          }
+          const x = await ai.translateOffice(src, name, tr, step);
+          if (/\.pdf$/i.test(f.name)) {
+            step(L ? 'Back to PDF' : 'Remise en PDF');
+            const r = await sendFile(`/api/convert?to=pdf&name=${encodeURIComponent(x.out.name)}`, new Blob([x.out.bytes]), { authorization: `Bearer ${session.token}`, 'content-type': 'application/octet-stream' }, () => {});
+            out = { name: x.out.name.replace(/\.docx$/, '.pdf'), bytes: new Uint8Array(await r.blob.arrayBuffer()), type: 'application/pdf' };
+          } else out = x.out;
+          if (x.credits !== null) { setCredits(x.credits); if (user) setUser({ ...user, ai_credits: x.credits }); }
+          note = L ? `${x.paragraphs} paragraph(s) translated. Have it proofread before official use.` : `${x.paragraphs} paragraphe(s) traduit(s). Faites relire avant un usage officiel.`;
           break;
         }
         case 'templates': if (!tpl) throw new Error(L ? 'Choose a template.' : 'Choisissez un modèle.'); out = await p3.renderModele(tpl, tplValues); break;
@@ -386,9 +415,10 @@ export default function Workspace({ id, modele }: { id: string; modele?: string 
           </div>
         )}
 
-        {(items.length > 0 || noInput) && renderOptions()}
+        {tool.id === 'assistant' && items[0] && <PdfChat file={items[0].file} disabled={why} onOpenPage={(p) => setView({ file: items[0].file, kind: 'pdf', page: p })} onCredits={(n) => { setCredits(n); if (user) setUser({ ...user, ai_credits: n }); }} />}
+        {tool.id !== 'assistant' && (items.length > 0 || noInput) && renderOptions()}
 
-        {(items.length > 0 || noInput) && (
+        {tool.id !== 'assistant' && (items.length > 0 || noInput) && (
           <div className="pgw-bar">
             <div className="pgw-sum"><b>{t(`t_${tool.id}` as Parameters<typeof t>[0])}</b>{noInput ? W.ready : tool.id === 'merge' && items.length < 2 ? W.twoFiles : W.summary(items.length, totalPages)}</div>
             <button type="button" className="pgw-go" disabled={!canRun} onClick={run}>{action}{ico.arrow}</button>
@@ -440,7 +470,7 @@ export default function Workspace({ id, modele }: { id: string; modele?: string 
         </div>
       )}
 
-      {view && <Preview file={view.file} kind={view.kind} onClose={() => setView(null)} />}
+      {view && <Preview file={view.file} kind={view.kind} page={view.page} onClose={() => setView(null)} />}
     </div>
   );
 
@@ -498,6 +528,17 @@ export default function Workspace({ id, modele }: { id: string; modele?: string 
         {tool!.id === 'page_numbers' && <>
           <label>{t('position')}<select value={position} onChange={(e) => setPosition(e.target.value as 'bottom' | 'top')}><option value="bottom">{t('bottom')}</option><option value="top">{t('top')}</option></select></label>
           <label>{t('start_at')}<input type="number" min={1} value={startAt} onChange={(e) => setStartAt(Math.max(1, Number(e.target.value) || 1))} /></label>
+        </>}
+        {tool!.id === 'invoice' && <>
+          <label>{t('ex_kind')}<select value={ex.kind} onChange={(e) => setEx({ ...ex, kind: e.target.value })}>{Object.entries(ai.KINDS).map(([k, v]) => <option key={k} value={k}>{L ? v.en : v.fr}</option>)}</select></label>
+          {ex.kind === 'autre' ? <label>{t('ex_cols')}<input value={ex.cols} onChange={(e) => setEx({ ...ex, cols: e.target.value })} placeholder={L ? 'Name, Date, Amount' : 'Nom, Date, Montant'} /></label>
+            : <p className="muted small">{(L ? 'Columns: ' : 'Colonnes : ') + ai.KINDS[ex.kind].columns.join(', ')}</p>}
+          <p className="muted small wide">{t('ex_help')}</p>
+        </>}
+        {tool!.id === 'translate' && <>
+          <label>{t('tr_to')}<select value={tr} onChange={(e) => setTr(e.target.value)}>
+            {(L ? ['French', 'English', 'Spanish', 'Portuguese', 'German', 'Arabic', 'Chinese'] : ['anglais', 'français', 'espagnol', 'portugais', 'allemand', 'arabe', 'chinois']).map((x) => <option key={x} value={x}>{x[0].toUpperCase() + x.slice(1)}</option>)}</select></label>
+          <p className="muted small wide">{t('tr_help')}</p>
         </>}
         {tool!.id === 'application_file' && <>
           <label>{t('af_max')}<select value={af.max} onChange={(e) => setAf({ ...af, max: Number(e.target.value) })}>
@@ -588,8 +629,8 @@ function Thumb({ item }: { item: Item }) {
 }
 
 /** Aperçu en grand (loupe) : pages d'un PDF une par une, image, texte, contenu d'une archive. */
-function Preview({ file, kind, onClose }: { file: File; kind: Kind; onClose: () => void }) {
-  const [n, setN] = useState(1);
+function Preview({ file, kind, page, onClose }: { file: File; kind: Kind; page?: number; onClose: () => void }) {
+  const [n, setN] = useState(page || 1);
   const [count, setCount] = useState(0);
   const [img, setImg] = useState<string | null>(null);
   const [txt, setTxt] = useState<string | null>(null);

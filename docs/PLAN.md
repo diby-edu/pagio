@@ -130,9 +130,9 @@ Décision : **pas de notifications pour les utilisateurs** ; Firebase sert seule
       quelques modèles gratuits, tous en Premium ; une page par modèle pour le référencement.
 
 ### Étape 6 — Assistant IA (Premium)
-- [ ] **Discussion avec un PDF**, réponses avec **la page citée** (clic → la page s'ouvre).
-- [ ] **Extraction vers Excel** : factures, reçus, relevés bancaires, CV → tableau Excel (plusieurs documents d'un coup).
-- [ ] **Traduction** en gardant la mise en page : Word et PowerPoint d'abord, PDF ensuite (mise en page proche).
+- [x] (28/11) **Discussion avec un PDF**, réponses avec **la page citée** (clic → la page s'ouvre).
+- [x] (28/11) **Extraction vers Excel** : factures, reçus, relevés bancaires, CV → tableau Excel (plusieurs documents d'un coup).
+- [x] (28/11, Word, PowerPoint et PDF via Word) **Traduction** en gardant la mise en page : Word et PowerPoint d'abord, PDF ensuite (mise en page proche).
 - [ ] Mention **« Créé avec Pagio »** en gratuit, avec « Retirez cette mention avec Premium ».
       → **Reportée** (décision du 25/11) : pas de mention sur les documents gratuits pour l'instant.
 

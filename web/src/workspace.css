@@ -152,3 +152,20 @@
 .pgw-tpl b { font-size: 15px; } .pgw-tpl span:last-child { font-size: 13px; color: var(--pg-muted); font-weight: 400; }
 .pgw-tag { align-self: flex-start; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #d9f5ea; color: #0b5d45; }
 .pgw-tag.prem { background: var(--pg-grad); color: #fff; }
+
+/* Discussion avec un PDF */
+.pgw-chat { margin-top: 18px; background: var(--pg-card); border: 1px solid var(--pg-line); border-radius: 20px; padding: 14px; }
+.pgw-chat-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+.pgw-chat-head span { font-size: 12px; color: var(--pg-muted); }
+.pgw-chat-list { display: flex; flex-direction: column; gap: 10px; max-height: 460px; overflow: auto; padding: 4px; }
+.pgw-chat-empty p { margin: 0 0 8px; font-size: 13px; color: var(--pg-muted); }
+.pgw-msg { max-width: 88%; padding: 10px 14px; border-radius: 16px; white-space: pre-wrap; line-height: 1.5; animation: pgw-in .25s ease both; }
+.pgw-msg.user { align-self: flex-end; background: var(--pg-grad); color: #fff; border-bottom-right-radius: 6px; }
+.pgw-msg.assistant { align-self: flex-start; background: var(--pg-soft); border-bottom-left-radius: 6px; }
+.pgw-cite { border: 0; background: var(--pg-b); color: #fff; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px; margin: 0 2px; vertical-align: 1px; }
+.pgw-cite:hover { background: var(--pg-c); }
+.pgw-typing { display: flex; gap: 5px; } .pgw-typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--pg-muted); animation: pgw-pulse 1s infinite; }
+.pgw-typing span:nth-child(2) { animation-delay: .15s; } .pgw-typing span:nth-child(3) { animation-delay: .3s; }
+.pgw-chat-form { display: flex; gap: 10px; align-items: flex-end; margin-top: 10px; }
+.pgw-chat-form textarea { flex: 1; font: inherit; color: var(--pg-ink); background: var(--pg-card); border: 1px solid var(--pg-line); border-radius: 14px; padding: 10px 12px; resize: vertical; min-height: 48px; }
+@media (max-width: 520px) { .pgw-chat-form { flex-direction: column; align-items: stretch; } .pgw-msg { max-width: 96%; } }

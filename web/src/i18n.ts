@@ -10,6 +10,11 @@ export function setLang(l: Lang) { lang = l; store.set('pagio.lang', l); documen
 if (!fixed) document.documentElement.lang = lang;
 
 const FR = {
+  t_invoice: 'Extraction vers Excel', d_invoice: 'Factures, reçus, relevés, CV : l’IA remplit un tableau Excel à partir de vos documents.',
+  t_translate: 'Traduire un document', d_translate: 'Word, PowerPoint ou PDF traduit par l’IA, en gardant la mise en page.',
+  ex_kind: 'Type de documents', ex_cols: 'Colonnes voulues (séparées par des virgules)',
+  ex_help: 'Un crédit IA par document. Les PDF scannés doivent d’abord passer par l’OCR.',
+  tr_to: 'Traduire en', tr_help: 'Word et PowerPoint : titres, styles, images et tableaux restent en place. PDF : converti en Word, traduit, puis remis en PDF (mise en page proche). Environ un crédit IA par tranche de 3 pages.',
   t_application_file: 'Dossier de candidature', d_application_file: 'CV, diplômes et lettre réunis en un seul PDF, sous la taille demandée (1 Mo, 2 Mo…).',
   t_templates: 'Modèles de documents', d_templates: 'Lettre de démission, procuration, attestations… remplissez, Pagio crée le PDF.',
   af_max: 'Taille maximale demandée', af_none: 'Pas de limite', af_title: 'Nom du fichier (facultatif)',
@@ -97,6 +102,11 @@ const FR = {
 };
 type Key = keyof typeof FR;
 const EN: Record<Key, string> = {
+  t_invoice: 'Extract to Excel', d_invoice: 'Invoices, receipts, statements, CVs: AI fills an Excel sheet from your documents.',
+  t_translate: 'Translate a document', d_translate: 'Word, PowerPoint or PDF translated by AI, keeping the layout.',
+  ex_kind: 'Type of documents', ex_cols: 'Columns you want (comma separated)',
+  ex_help: 'One AI credit per document. Scanned PDFs must go through OCR first.',
+  tr_to: 'Translate into', tr_help: 'Word and PowerPoint: titles, styles, images and tables stay in place. PDF: converted to Word, translated, then back to PDF (close layout). About one AI credit per 3 pages.',
   t_application_file: 'Application file', d_application_file: 'CV, diplomas and letter in a single PDF, under the required size (1 MB, 2 MB…).',
   t_templates: 'Document templates', d_templates: 'Resignation letter, power of attorney, certificates… fill in, Pagio creates the PDF.',
   af_max: 'Maximum size required', af_none: 'No limit', af_title: 'File name (optional)',
