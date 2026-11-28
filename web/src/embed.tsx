@@ -6,4 +6,4 @@ import Workspace from './pages/Workspace';
 import './workspace.css';
 
 const el = document.getElementById('pagio-tool');
-if (el?.dataset.tool) createRoot(el).render(<StrictMode><Workspace id={el.dataset.tool} /></StrictMode>);
+if (el?.dataset.tool) createRoot(el).render(<StrictMode><Workspace id={el.dataset.tool} modele={el.dataset.modele} /></StrictMode>);

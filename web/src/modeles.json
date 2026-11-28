@@ -1,0 +1,200 @@
+{
+  "_note": "Modèles de documents administratifs (outil « Modèles » et pages pagio.site/modeles/<slug>/). Champs {{cle}} remplacés par la saisie ; une ligne dont tous les champs sont vides disparaît. disposition : lettre (expéditeur, destinataire, objet) ou attestation (titre centré).",
+  "modeles": [
+    {
+      "slug": "lettre-de-demission", "nom": "Lettre de démission", "premium": false, "disposition": "lettre",
+      "court": "Annoncer sa démission à son employeur, avec la date de départ et le préavis.",
+      "intro": "Rédigez en une minute une lettre de démission claire et polie : remplissez le formulaire, Pagio met en page le PDF, prêt à imprimer et à signer.",
+      "mots": ["lettre de démission", "modèle lettre de démission", "lettre de démission pdf", "démission préavis", "lettre de démission côte d'ivoire"],
+      "champs": [
+        { "k": "nom", "label": "Vos nom et prénoms", "requis": true },
+        { "k": "adresse", "label": "Votre adresse", "placeholder": "Cocody Angré, Abidjan" },
+        { "k": "contact", "label": "Téléphone ou e-mail" },
+        { "k": "employeur", "label": "Nom de l'entreprise", "requis": true },
+        { "k": "adresse_employeur", "label": "Adresse de l'entreprise" },
+        { "k": "poste", "label": "Votre poste", "requis": true },
+        { "k": "date_entree", "label": "Date d'entrée dans l'entreprise", "type": "date" },
+        { "k": "preavis", "label": "Durée du préavis", "placeholder": "un mois" },
+        { "k": "dernier_jour", "label": "Dernier jour de travail prévu", "type": "date" },
+        { "k": "ville", "label": "Ville", "placeholder": "Abidjan", "requis": true },
+        { "k": "date", "label": "Date de la lettre", "type": "date", "requis": true }
+      ],
+      "destinataire": ["{{employeur}}", "À l'attention de la Direction", "{{adresse_employeur}}"],
+      "objet": "Démission de mon poste de {{poste}}",
+      "corps": [
+        "Madame, Monsieur,",
+        "Par la présente, je vous informe de ma décision de démissionner de mon poste de {{poste}}, que j'occupe au sein de {{employeur}} depuis le {{date_entree}}.",
+        "Conformément aux dispositions applicables, j'effectuerai un préavis de {{preavis}}. Mon dernier jour de travail sera donc le {{dernier_jour}}.",
+        "Je vous remercie pour la confiance que vous m'avez accordée et pour l'expérience acquise à vos côtés. Je reste disponible pour faciliter la transmission de mes dossiers.",
+        "Je vous prie d'agréer, Madame, Monsieur, l'expression de mes salutations distinguées."
+      ]
+    },
+    {
+      "slug": "procuration", "nom": "Procuration", "premium": false, "disposition": "attestation", "titre": "PROCURATION",
+      "court": "Donner pouvoir à une personne pour faire une démarche à votre place.",
+      "intro": "Autorisez un proche à retirer un document, un colis ou à faire une démarche en votre nom : remplissez les informations, Pagio crée la procuration en PDF.",
+      "mots": ["modèle procuration", "procuration pdf", "lettre de procuration", "procuration pour retrait", "pouvoir procuration côte d'ivoire"],
+      "champs": [
+        { "k": "mandant", "label": "Vos nom et prénoms (vous donnez pouvoir)", "requis": true },
+        { "k": "mandant_naissance", "label": "Votre date et lieu de naissance", "placeholder": "le 12/03/1990 à Bouaké" },
+        { "k": "mandant_piece", "label": "Votre pièce d'identité (type et numéro)", "placeholder": "CNI n° C 0123 4567 89" },
+        { "k": "mandant_adresse", "label": "Votre adresse" },
+        { "k": "mandataire", "label": "Nom et prénoms de la personne qui vous représente", "requis": true },
+        { "k": "mandataire_piece", "label": "Sa pièce d'identité (type et numéro)" },
+        { "k": "objet", "label": "Ce qu'elle peut faire à votre place", "type": "textarea", "requis": true, "placeholder": "retirer en mon nom mon attestation de réussite au BAC auprès de la DECO" },
+        { "k": "ville", "label": "Ville", "placeholder": "Abidjan", "requis": true },
+        { "k": "date", "label": "Date", "type": "date", "requis": true }
+      ],
+      "corps": [
+        "Je soussigné(e) {{mandant}}, né(e) {{mandant_naissance}}, titulaire de la pièce {{mandant_piece}}, demeurant à {{mandant_adresse}},",
+        "donne par la présente pouvoir à {{mandataire}}, titulaire de la pièce {{mandataire_piece}},",
+        "de {{objet}}.",
+        "La présente procuration est établie pour servir et valoir ce que de droit."
+      ],
+      "signatures": ["Le mandant (signature précédée de « Bon pour pouvoir »)", "Le mandataire (signature précédée de « Bon pour acceptation »)"]
+    },
+    {
+      "slug": "attestation-sur-l-honneur", "nom": "Attestation sur l'honneur", "premium": false, "disposition": "attestation", "titre": "ATTESTATION SUR L'HONNEUR",
+      "court": "Déclarer par écrit qu'une situation est exacte, sous votre responsabilité.",
+      "intro": "Rédigez une attestation sur l'honneur pour un dossier administratif, une banque ou un employeur : indiquez ce que vous déclarez, Pagio crée le PDF.",
+      "mots": ["attestation sur l'honneur", "modèle attestation sur l'honneur", "attestation sur l'honneur pdf", "déclaration sur l'honneur", "attestation sur l'honneur gratuite"],
+      "champs": [
+        { "k": "nom", "label": "Vos nom et prénoms", "requis": true },
+        { "k": "naissance", "label": "Date et lieu de naissance", "placeholder": "le 05/08/1995 à Daloa" },
+        { "k": "adresse", "label": "Votre adresse" },
+        { "k": "declaration", "label": "Ce que vous attestez", "type": "textarea", "requis": true, "placeholder": "ne percevoir aucun autre revenu que mon salaire de l'entreprise X" },
+        { "k": "ville", "label": "Ville", "placeholder": "Abidjan", "requis": true },
+        { "k": "date", "label": "Date", "type": "date", "requis": true }
+      ],
+      "corps": [
+        "Je soussigné(e) {{nom}}, né(e) {{naissance}}, demeurant à {{adresse}},",
+        "atteste sur l'honneur {{declaration}}.",
+        "Je suis informé(e) qu'une fausse déclaration m'expose à des poursuites. La présente attestation est établie pour servir et valoir ce que de droit."
+      ],
+      "signatures": ["Signature"]
+    },
+    {
+      "slug": "demande-de-conge", "nom": "Demande de congé", "premium": true, "disposition": "lettre",
+      "court": "Demander des jours de congé à son responsable, avec les dates.",
+      "intro": "Faites une demande de congé en bonne et due forme : dates, type de congé, Pagio met en page la lettre à remettre à votre responsable.",
+      "mots": ["demande de congé", "lettre de demande de congé", "modèle demande de congé", "demande de congé annuel", "demande de permission"],
+      "champs": [
+        { "k": "nom", "label": "Vos nom et prénoms", "requis": true },
+        { "k": "poste", "label": "Votre poste et service", "requis": true },
+        { "k": "responsable", "label": "Nom ou fonction de votre responsable", "placeholder": "Monsieur le Directeur des Ressources Humaines" },
+        { "k": "employeur", "label": "Nom de l'entreprise" },
+        { "k": "type", "label": "Type de congé", "placeholder": "congé annuel" },
+        { "k": "debut", "label": "Premier jour d'absence", "type": "date", "requis": true },
+        { "k": "fin", "label": "Dernier jour d'absence", "type": "date", "requis": true },
+        { "k": "ville", "label": "Ville", "placeholder": "Abidjan", "requis": true },
+        { "k": "date", "label": "Date de la demande", "type": "date", "requis": true }
+      ],
+      "destinataire": ["{{responsable}}", "{{employeur}}"],
+      "objet": "Demande de {{type}}",
+      "corps": [
+        "Madame, Monsieur,",
+        "Je me permets de solliciter un {{type}} du {{debut}} au {{fin}} inclus.",
+        "J'ai veillé à organiser mon travail afin que mon absence ne perturbe pas le bon fonctionnement du service ({{poste}}), et je reste disponible pour en préparer la continuité.",
+        "Dans l'attente de votre accord, je vous prie d'agréer, Madame, Monsieur, l'expression de mes salutations respectueuses."
+      ]
+    },
+    {
+      "slug": "attestation-d-hebergement", "nom": "Attestation d'hébergement", "premium": true, "disposition": "attestation", "titre": "ATTESTATION D'HÉBERGEMENT",
+      "court": "Certifier que vous hébergez une personne à votre domicile.",
+      "intro": "Attestez que vous hébergez un proche à votre domicile, pour un dossier administratif, une inscription ou un visa : Pagio crée l'attestation en PDF.",
+      "mots": ["attestation d'hébergement", "modèle attestation d'hébergement", "attestation d'hébergement pdf", "certificat d'hébergement", "attestation d'hébergement gratuit"],
+      "champs": [
+        { "k": "hebergeant", "label": "Vos nom et prénoms (vous hébergez)", "requis": true },
+        { "k": "hebergeant_naissance", "label": "Votre date et lieu de naissance" },
+        { "k": "adresse", "label": "Adresse du logement", "requis": true },
+        { "k": "heberge", "label": "Nom et prénoms de la personne hébergée", "requis": true },
+        { "k": "heberge_naissance", "label": "Sa date et son lieu de naissance" },
+        { "k": "depuis", "label": "Hébergée depuis le", "type": "date" },
+        { "k": "ville", "label": "Ville", "placeholder": "Abidjan", "requis": true },
+        { "k": "date", "label": "Date", "type": "date", "requis": true }
+      ],
+      "corps": [
+        "Je soussigné(e) {{hebergeant}}, né(e) {{hebergeant_naissance}}, demeurant à {{adresse}},",
+        "atteste sur l'honneur héberger à mon domicile {{heberge}}, né(e) {{heberge_naissance}}, depuis le {{depuis}}.",
+        "La présente attestation est établie pour servir et valoir ce que de droit."
+      ],
+      "signatures": ["Signature de l'hébergeant"]
+    },
+    {
+      "slug": "lettre-de-motivation", "nom": "Lettre de motivation", "premium": true, "disposition": "lettre",
+      "court": "Accompagner votre CV d'une lettre claire et bien présentée.",
+      "intro": "Présentez votre candidature avec une lettre de motivation bien structurée : écrivez votre parcours et vos motivations, Pagio s'occupe de la mise en page.",
+      "mots": ["lettre de motivation", "modèle lettre de motivation", "lettre de motivation pdf", "lettre de motivation emploi", "lettre de motivation stage"],
+      "champs": [
+        { "k": "nom", "label": "Vos nom et prénoms", "requis": true },
+        { "k": "adresse", "label": "Votre adresse" },
+        { "k": "contact", "label": "Téléphone et e-mail" },
+        { "k": "entreprise", "label": "Entreprise visée", "requis": true },
+        { "k": "adresse_entreprise", "label": "Adresse de l'entreprise" },
+        { "k": "poste", "label": "Poste visé", "requis": true },
+        { "k": "parcours", "label": "Votre parcours (formation, expériences)", "type": "textarea", "requis": true },
+        { "k": "motivation", "label": "Pourquoi ce poste et cette entreprise", "type": "textarea", "requis": true },
+        { "k": "ville", "label": "Ville", "placeholder": "Abidjan", "requis": true },
+        { "k": "date", "label": "Date", "type": "date", "requis": true }
+      ],
+      "destinataire": ["{{entreprise}}", "Service du recrutement", "{{adresse_entreprise}}"],
+      "objet": "Candidature au poste de {{poste}}",
+      "corps": [
+        "Madame, Monsieur,",
+        "Je vous adresse ma candidature au poste de {{poste}} au sein de {{entreprise}}.",
+        "{{parcours}}",
+        "{{motivation}}",
+        "Je serais heureux(se) de vous exposer plus en détail mes motivations lors d'un entretien. Dans cette attente, je vous prie d'agréer, Madame, Monsieur, l'expression de mes salutations distinguées."
+      ]
+    },
+    {
+      "slug": "attestation-de-travail", "nom": "Attestation de travail", "premium": true, "disposition": "attestation", "titre": "ATTESTATION DE TRAVAIL",
+      "court": "Pour l'employeur : certifier qu'une personne travaille ou a travaillé chez vous.",
+      "intro": "Employeurs : délivrez en quelques secondes une attestation de travail propre à vos salariés, avec le poste et les dates d'emploi.",
+      "mots": ["attestation de travail", "modèle attestation de travail", "attestation de travail pdf", "certificat de travail", "attestation d'emploi"],
+      "champs": [
+        { "k": "entreprise", "label": "Nom de l'entreprise", "requis": true },
+        { "k": "adresse_entreprise", "label": "Adresse de l'entreprise" },
+        { "k": "representant", "label": "Nom du signataire", "requis": true },
+        { "k": "fonction", "label": "Fonction du signataire", "placeholder": "Directeur Général" },
+        { "k": "salarie", "label": "Nom et prénoms du salarié", "requis": true },
+        { "k": "poste", "label": "Poste occupé", "requis": true },
+        { "k": "debut", "label": "Date d'embauche", "type": "date", "requis": true },
+        { "k": "fin", "label": "Date de fin (vide si toujours en poste)", "type": "date" },
+        { "k": "ville", "label": "Ville", "placeholder": "Abidjan", "requis": true },
+        { "k": "date", "label": "Date", "type": "date", "requis": true }
+      ],
+      "corps": [
+        "Je soussigné(e) {{representant}}, {{fonction}} de {{entreprise}}, sise à {{adresse_entreprise}},",
+        "atteste que {{salarie}} est employé(e) au sein de notre entreprise en qualité de {{poste}} depuis le {{debut}}.|atteste que {{salarie}} a été employé(e) au sein de notre entreprise en qualité de {{poste}} du {{debut}} au {{fin}}.",
+        "La présente attestation lui est délivrée, à sa demande, pour servir et valoir ce que de droit."
+      ],
+      "signatures": ["Pour {{entreprise}}, {{representant}} (signature et cachet)"]
+    },
+    {
+      "slug": "resiliation-de-contrat", "nom": "Lettre de résiliation de contrat", "premium": true, "disposition": "lettre",
+      "court": "Mettre fin à un abonnement ou à un contrat (internet, assurance, location…).",
+      "intro": "Résiliez un abonnement ou un contrat par écrit : indiquez le contrat et la date souhaitée, Pagio prépare la lettre de résiliation en PDF.",
+      "mots": ["lettre de résiliation", "modèle lettre de résiliation", "résiliation contrat", "résiliation abonnement", "lettre de résiliation pdf"],
+      "champs": [
+        { "k": "nom", "label": "Vos nom et prénoms", "requis": true },
+        { "k": "adresse", "label": "Votre adresse" },
+        { "k": "contact", "label": "Téléphone ou e-mail" },
+        { "k": "entreprise", "label": "Entreprise ou organisme", "requis": true },
+        { "k": "adresse_entreprise", "label": "Adresse de l'entreprise" },
+        { "k": "contrat", "label": "Contrat concerné et numéro", "requis": true, "placeholder": "abonnement internet n° 0102030405" },
+        { "k": "effet", "label": "Date souhaitée de fin", "type": "date" },
+        { "k": "ville", "label": "Ville", "placeholder": "Abidjan", "requis": true },
+        { "k": "date", "label": "Date", "type": "date", "requis": true }
+      ],
+      "destinataire": ["{{entreprise}}", "Service clients", "{{adresse_entreprise}}"],
+      "objet": "Résiliation de mon contrat : {{contrat}}",
+      "corps": [
+        "Madame, Monsieur,",
+        "Par la présente, je vous informe de ma décision de résilier mon contrat ({{contrat}}), à compter du {{effet}}.",
+        "Je vous remercie de bien vouloir prendre en compte cette demande, de procéder à la clôture de mon compte et de me confirmer la résiliation par écrit.",
+        "Je vous prie d'agréer, Madame, Monsieur, l'expression de mes salutations distinguées."
+      ]
+    }
+  ]
+}

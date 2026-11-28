@@ -38,6 +38,8 @@ export const TOOLS: WebTool[] = [
   { id: 'redact', where: 'local', accept: 'application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document', multiple: false, icon: '▬', color: '#14152b' },
   { id: 'digital_sign', where: 'server', accept: 'application/pdf,.pdf', multiple: false, icon: '✒', color: '#4535c9' },
   { id: 'verify_sign', where: 'server', accept: 'application/pdf,.pdf', multiple: false, icon: '✓', color: '#14a37f' },
+  { id: 'application_file', where: 'local', accept: 'application/pdf,.pdf,image/*,.jpg,.jpeg,.png,.webp,.heic', multiple: true, icon: '🗂', color: '#4535c9' },
+  { id: 'templates', where: 'local', accept: '', multiple: false, icon: '📝', color: '#e08a1e' },
   { id: 'office_to_pdf', where: 'server', accept: '.doc,.docx,.odt,.rtf,.xls,.xlsx,.ods,.csv,.ppt,.pptx,.odp,.txt', multiple: false, icon: 'W', color: '#2563eb' },
   { id: 'assistant', where: 'server', accept: 'application/pdf,.pdf', multiple: false, icon: '✦', color: '#9333ea' },
 ];

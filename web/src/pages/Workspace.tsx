@@ -9,6 +9,7 @@ import * as p2 from '../pdf2';
 import * as p3 from '../pdf3';
 import { Kind, extOf, fmtSize, handoff, kindOf, openPdf, pdfInfo, renderPage, takeHandoff, zipNames } from '../preview';
 import { TOOLS } from '../tools';
+import MODELES from '../modeles.json';
 import { FormFields, MetaEditor, OrganizeEditor, SignPad, TextEditor } from './Extra';
 
 const L = lang === 'en';
@@ -43,6 +44,7 @@ const ACTION: Record<string, [string, string]> = {
   compress: ['Compresser', 'Compress'], repair: ['Réparer', 'Repair'], protect: ['Protéger', 'Protect'], unlock: ['Déverrouiller', 'Unlock'], html_to_pdf: ['Convertir en PDF', 'Convert to PDF'],
   ocr: ['Lancer l’OCR', 'Run OCR'], pdf_to_word: ['Convertir en Word', 'Convert to Word'], pdf_to_ppt: ['Convertir en PowerPoint', 'Convert to PowerPoint'], office_to_pdf: ['Convertir en PDF', 'Convert to PDF'],
   assistant: ['Demander à l’IA', 'Ask the AI'],
+  application_file: ['Créer le dossier', 'Create the file'], templates: ['Créer le document', 'Create the document'],
   digital_sign: ['Signer', 'Sign'], verify_sign: ['Vérifier', 'Verify'],
   extract_images: ['Extraire les images', 'Extract images'], edit: ['Enregistrer', 'Save'], replace_text: ['Remplacer', 'Replace'], redact: ['Masquer', 'Redact'],
 };
@@ -82,7 +84,9 @@ function sendFile(url: string, body: Blob, headers: Record<string, string>, onUp
   });
 }
 
-export default function Workspace({ id }: { id: string }) {
+const LISTE_MODELES = (MODELES as { modeles: p3.Modele[] }).modeles;
+
+export default function Workspace({ id, modele }: { id: string; modele?: string }) {
   const tool = TOOLS.find((x) => x.id === id);
   const [config, setConfig] = useState<Config | null>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -127,6 +131,9 @@ export default function Workspace({ id }: { id: string }) {
   const [rd, setRd] = useState({ terms: '', email: false, phone: false, iban: false });
   const [rt, setRt] = useState({ find: '', repl: '', matchCase: false });
   const [ds, setDs] = useState({ name: '', reason: '', location: '' });
+  const [af, setAf] = useState({ max: 1048576, title: '' });
+  const [tplSlug, setTplSlug] = useState<string | null>(modele && LISTE_MODELES.some((m) => m.slug === modele) ? modele : null);
+  const [tplValues, setTplValues] = useState<Record<string, string>>(() => ({ date: new Date().toISOString().slice(0, 10) }));
 
   useEffect(() => {
     getConfig().then(setConfig).catch(() => setConfig(null));
@@ -163,7 +170,8 @@ export default function Workspace({ id }: { id: string }) {
   const flag = config?.tools[tool.id];
   const premium = user?.plan === 'premium';
   const files = items.map((x) => x.file);
-  const noInput = tool.id === 'create_pdf';
+  const noInput = tool.id === 'create_pdf' || tool.id === 'templates';
+  const tpl = LISTE_MODELES.find((m) => m.slug === tplSlug) || null;
   const needsPages = tool.id === 'extract_pages' || tool.id === 'delete_pages';
   const totalPages = items.reduce((n, x) => n + (x.info?.pages || 0), 0);
 
@@ -171,6 +179,7 @@ export default function Workspace({ id }: { id: string }) {
     if (flag && !flag.enabled) return L ? 'This tool is temporarily unavailable.' : 'Cet outil est momentanément indisponible.';
     if (tool.where === 'server' && !user) return t('login_needed');
     if (flag?.premium && !premium) return t('premium_only');
+    if (tool.id === 'templates' && tpl?.premium && !premium) return L ? 'This template is part of Premium.' : 'Ce modèle fait partie de l’offre Premium.';
     const limit = flag?.daily_free ?? 0;
     if (!premium && limit > 0 && usesToday(tool.id) >= limit) return t('limit_reached', limit);
     return null;
@@ -181,7 +190,7 @@ export default function Workspace({ id }: { id: string }) {
   const move = (from: number, to: number) => setItems((prev) => { if (to < 0 || to >= prev.length || from === to) return prev; const n = [...prev]; const [m] = n.splice(from, 1); n.splice(to, 0, m); return n; });
   const reset = () => { items.forEach((x) => x.url && URL.revokeObjectURL(x.url)); if (done) URL.revokeObjectURL(done.url); setItems([]); setDone(null); setStage('pick'); };
 
-  const canRun = !why && (noInput || items.length > 0) && !(tool.id === 'replace_text' && !rt.find.trim()) && !(tool.id === 'edit' && !marks.some((m) => m.text.trim())) && !(tool.id === 'merge' && items.length < 2) && !(needsPages && !pages.trim()) && !(tool.id === 'id_card' && items.length !== 2);
+  const canRun = !why && (noInput || items.length > 0) && !(tool.id === 'templates' && !tpl) && !(tool.id === 'replace_text' && !rt.find.trim()) && !(tool.id === 'edit' && !marks.some((m) => m.text.trim())) && !(tool.id === 'merge' && items.length < 2) && !(needsPages && !pages.trim()) && !(tool.id === 'id_card' && items.length !== 2);
 
   async function run() {
     if (!tool) return;
@@ -230,6 +239,15 @@ export default function Workspace({ id }: { id: string }) {
         case 'metadata': if (!meta) throw new Error(t('working')); out = await p2.writeMeta(f, meta); break;
         case 'strip_metadata': out = await p2.stripMeta(f); break;
         case 'id_card': out = await p2.idCard(files[0], files[1], card); break;
+        case 'application_file': {
+          const x = await p3.applicationFile(files, af.max, af.title, (label) => { now = label; push(); });
+          out = x.out;
+          const size = fmtSize(x.out.bytes.length, lang);
+          note = x.reduced ? (L ? `File lightened to ${size} to stay under the limit: everything is readable, text is no longer selectable.` : `Dossier allégé à ${size} pour tenir sous la limite : tout reste lisible, le texte n’est plus sélectionnable.`)
+            : (L ? `File size: ${size}.` : `Taille du dossier : ${size}.`);
+          break;
+        }
+        case 'templates': if (!tpl) throw new Error(L ? 'Choose a template.' : 'Choisissez un modèle.'); out = await p3.renderModele(tpl, tplValues); break;
         case 'extract_images': { const x = await p3.extractImages(f); out = x.out; note = L ? `${x.count} image(s) extracted${x.skipped ? `, ${x.skipped} skipped (unsupported format)` : ''}.` : `${x.count} image(s) extraite(s)${x.skipped ? `, ${x.skipped} ignorée(s) (format non pris en charge)` : ''}.`; break; }
         case 'edit': out = await p3.addTexts(f, marks); break;
         case 'replace_text': { const x = await p3.replaceText(f, rt.find, rt.repl, rt.matchCase); out = x.out; note = L ? `${x.count} replacement(s).` : `${x.count} remplacement(s).`; break; }
@@ -316,7 +334,8 @@ export default function Workspace({ id }: { id: string }) {
   return (
     <div className="pgw" ref={root}>
       {stage === 'pick' && <>
-        {why && <p className="pgw-notice warn">{why} {tool.where === 'server' && !user && <a href="/app/#/connexion" onClick={(e) => { e.preventDefault(); signin(); }}>{W.signin} →</a>}</p>}
+        {why && <p className="pgw-notice warn">{why} {tool.where === 'server' && !user && <a href="/app/#/connexion" onClick={(e) => { e.preventDefault(); signin(); }}>{W.signin} →</a>}
+          {!premium && ((flag?.premium) || (tool.id === 'templates' && tpl?.premium)) && <a href="/#tarifs">{L ? 'Discover Premium' : 'Découvrir Premium'} →</a>}</p>}
         {error && <p className="pgw-notice err" role="alert">{error}</p>}
         <input ref={input} type="file" accept={tool.accept} multiple={tool.multiple} hidden onChange={(e) => { addFiles(Array.from(e.target.files || [])); e.target.value = ''; }} />
 
@@ -479,6 +498,34 @@ export default function Workspace({ id }: { id: string }) {
         {tool!.id === 'page_numbers' && <>
           <label>{t('position')}<select value={position} onChange={(e) => setPosition(e.target.value as 'bottom' | 'top')}><option value="bottom">{t('bottom')}</option><option value="top">{t('top')}</option></select></label>
           <label>{t('start_at')}<input type="number" min={1} value={startAt} onChange={(e) => setStartAt(Math.max(1, Number(e.target.value) || 1))} /></label>
+        </>}
+        {tool!.id === 'application_file' && <>
+          <label>{t('af_max')}<select value={af.max} onChange={(e) => setAf({ ...af, max: Number(e.target.value) })}>
+            <option value={512000}>500 Ko</option><option value={1048576}>1 Mo</option><option value={2097152}>2 Mo</option><option value={5242880}>5 Mo</option><option value={0}>{t('af_none')}</option></select></label>
+          <label>{t('af_title')}<input value={af.title} onChange={(e) => setAf({ ...af, title: e.target.value })} placeholder={L ? 'Application_John_Smith' : 'Dossier_Koffi_Diby'} maxLength={80} /></label>
+          <p className="muted small wide">{t('af_help')}</p>
+        </>}
+        {tool!.id === 'templates' && !tpl && <div className="wide pgw-tpls">
+          {LISTE_MODELES.map((m) => (
+            <button key={m.slug} type="button" className="pgw-tpl" onClick={() => setTplSlug(m.slug)}>
+              <span className={`pgw-tag${m.premium ? ' prem' : ''}`}>{m.premium ? 'Premium' : (L ? 'Free' : 'Gratuit')}</span>
+              <b>{m.nom}</b><span>{m.court}</span>
+            </button>
+          ))}
+        </div>}
+        {tool!.id === 'templates' && tpl && <>
+          <div className="wide row" style={{ flexWrap: 'wrap' }}>
+            <b style={{ fontSize: 16 }}>{tpl.nom} {tpl.premium && <span className="pgw-tag prem">Premium</span>}</b>
+            <button type="button" className="btn" onClick={() => setTplSlug(null)}>{L ? 'Change template' : 'Changer de modèle'}</button>
+          </div>
+          {tpl.champs.map((c) => (
+            <label key={c.k} className={c.type === 'textarea' ? 'wide' : undefined}>{c.label}{c.requis ? ' *' : ''}
+              {c.type === 'textarea'
+                ? <textarea rows={3} value={tplValues[c.k] || ''} placeholder={c.placeholder} onChange={(e) => setTplValues({ ...tplValues, [c.k]: e.target.value })} />
+                : <input type={c.type === 'date' ? 'date' : 'text'} value={tplValues[c.k] || ''} placeholder={c.placeholder} onChange={(e) => setTplValues({ ...tplValues, [c.k]: e.target.value })} />}
+            </label>
+          ))}
+          <p className="muted small wide">{L ? 'Fields marked * are required. The document is created in your browser: nothing is sent.' : 'Les champs marqués * sont obligatoires. Le document est créé dans votre navigateur : rien n’est envoyé.'}</p>
         </>}
         {tool!.id === 'digital_sign' && <>
           <label>{t('ds_name')}<input value={ds.name} onChange={(e) => setDs({ ...ds, name: e.target.value })} maxLength={64} /></label>

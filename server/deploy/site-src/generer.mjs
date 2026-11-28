@@ -87,6 +87,8 @@ const ETAPES = {
     html: ['Choisissez un fichier HTML ou collez l\'adresse d\'une page.', 'Lancez la conversion.', 'Récupérez le PDF.'],
     text: ['Choisissez un ou plusieurs fichiers texte.', 'Choisissez la taille du texte et la police.', 'Enregistrez le PDF.'],
     doc: ['Choisissez un PDF ou une photo de document.', 'Lancez l\'analyse.', 'Copiez, enregistrez ou partagez le résultat.'],
+    dossier: ['Choisissez vos pièces (CV, lettre, diplômes) en PDF ou en photos, dans l’ordre.', 'Indiquez la taille maximale demandée (500 Ko, 1 Mo, 2 Mo…).', 'Téléchargez votre dossier en un seul PDF.'],
+    modele: ['Choisissez un modèle de document.', 'Remplissez le formulaire (nom, adresse, dates…).', 'Téléchargez le PDF, imprimez-le et signez-le.'],
     carte: ['Prenez en photo le recto puis le verso de la carte.', 'Choisissez la taille réelle ou agrandie, en couleur ou en noir et blanc.', 'Téléchargez la page A4 et imprimez-la.'],
     none: ['Ouvrez l\'outil dans l\'application.', 'Suivez les indications à l\'écran.', 'Enregistrez ou partagez le document.'],
   },
@@ -98,6 +100,8 @@ const ETAPES = {
     html: ['Choose an HTML file or paste a page address.', 'Start the conversion.', 'Get the PDF.'],
     text: ['Choose one or more text files.', 'Choose text size and font.', 'Save the PDF.'],
     doc: ['Choose a PDF or a photo of a document.', 'Start the analysis.', 'Copy, save or share the result.'],
+    dossier: ['Choose your documents (CV, letter, diplomas) as PDFs or photos, in order.', 'Set the maximum size required (500 KB, 1 MB, 2 MB…).', 'Download your application as a single PDF.'],
+    modele: ['Choose a document template.', 'Fill in the form (name, address, dates…).', 'Download the PDF, print it and sign it.'],
     carte: ['Take a photo of the front, then the back of the card.', 'Choose real or enlarged size, colour or black and white.', 'Download the A4 page and print it.'],
     none: ['Open the tool in the app.', 'Follow the on-screen instructions.', 'Save or share the document.'],
   },
@@ -173,9 +177,9 @@ function pageOutil(o, l) {
   const faq = [...d.faq, [t.estGratuit(o), o.ia ? t.premiumDetail : t.gratuitDetail], [t.prive, t.priveRep]];
   const proches = OUTILS.filter((x) => x.famille === o.famille && x.id !== o.id);
   // Titre court (Google en affiche environ 60 caractères), l'expression recherchée en premier.
-  const ou = l === 'fr'
+  const ou = d.ou || (l === 'fr'
     ? (o.ia ? "avec l'IA" : o.webSeulement ? 'gratuit en ligne' : enLigne ? 'gratuit en ligne et sur Android' : 'gratuit sur Android')
-    : (o.ia ? 'with AI' : o.webSeulement ? 'free online' : enLigne ? 'free online and on Android' : 'free on Android');
+    : (o.ia ? 'with AI' : o.webSeulement ? 'free online' : enLigne ? 'free online and on Android' : 'free on Android'));
   // Outils IA : la recherche la plus courante (« Résumer PDF avec l'IA ») plutôt que le nom (« Assistant IA avec l'IA »).
   const expression = o.ia ? (d.mots[0][0].toUpperCase() + d.mots[0].slice(1)).replace(/\bpdf\b/g, 'PDF') : d.nom;
   const titre = `${expression} ${ou} | Pagio`;
@@ -253,6 +257,29 @@ for (const ancien of fs.existsSync(LISTE) ? JSON.parse(fs.readFileSync(LISTE, 'u
 const generees = [];
 for (const o of OUTILS) for (const l of ['fr', 'en']) { ecrire(url(o, l), pageOutil(o, l)); generees.push(url(o, l).replace(/^\/|\/$/g, '')); }
 for (const l of ['fr', 'en']) { ecrire(listeUrl(l), pageListe(l)); generees.push(listeUrl(l).replace(/^\/|\/$/g, '')); }
+// Une page par modèle de document (français) : l'outil s'ouvre directement sur ce modèle.
+const MODELES = JSON.parse(fs.readFileSync(path.join(RACINE, 'web', 'src', 'modeles.json'), 'utf8')).modeles;
+const outilModeles = OUTILS.find((o) => o.id === 'templates');
+for (const m of MODELES) {
+  const chemin = `/modeles/${m.slug}/`;
+  const autres = MODELES.filter((x) => x.slug !== m.slug);
+  const corps = `<nav class="crumbs" aria-label="Fil d'Ariane"><a href="/">Pagio</a> › <a href="${url(outilModeles, 'fr')}">Modèles de documents</a> › <span>${esc(m.nom)}</span></nav>
+<article>
+  <h1>${esc(m.nom)}</h1>
+  <p class="lead">${esc(m.intro)}</p>
+  <p class="badges"><span class="badge ${m.premium ? 'prem' : 'free'}">${m.premium ? 'Premium' : 'Gratuit'}</span><span class="badge">En ligne</span></p>
+  ${EMBED ? `<div id="pagio-tool" data-tool="templates" data-modele="${m.slug}"></div>` : `<p class="actions"><a class="cta" href="${url(outilModeles, 'fr')}">Ouvrir les modèles</a></p>`}
+  <h2>Comment faire</h2>
+  <ol class="steps"><li>Remplissez le formulaire : ${esc(m.champs.filter((c) => c.requis).map((c) => c.label.toLowerCase()).slice(0, 4).join(', '))}…</li><li>Créez le document : Pagio le met en page en PDF.</li><li>Téléchargez-le, imprimez-le et signez-le.</li></ol>
+  <h2>Autres modèles</h2>
+  <ul class="related">${autres.map((x) => `<li><a href="/modeles/${x.slug}/">${esc(x.nom)}</a><span>${esc(x.court)}</span></li>`).join('')}</ul>
+</article>`;
+  const jsonld = [{ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: `Pagio — ${m.nom}`, description: m.intro, applicationCategory: 'BusinessApplication',
+    operatingSystem: 'Web', url: `${BASE}${chemin}`, inLanguage: 'fr', keywords: m.mots.join(', '), offers: { '@type': 'Offer', price: '0', priceCurrency: 'XOF' } }];
+  const titre = `${m.nom} : modèle gratuit en PDF | Pagio`.replace(' gratuit', m.premium ? '' : ' gratuit');
+  ecrire(chemin, page({ l: 'fr', titre, description: m.intro.length <= 158 ? m.intro : `${m.intro.slice(0, 155).replace(/\s+\S*$/, '')}…`, chemin, autreChemin: url(outilModeles, 'en'), corps, jsonld, outil: !!EMBED }));
+  generees.push(chemin.replace(/^\/|\/$/g, ''));
+}
 fs.writeFileSync(LISTE, JSON.stringify(generees, null, 1) + '\n');
 // Correspondance outil → page (anciens liens /app/#/outil/…, « Continuer avec… » d'un outil à l'autre).
 fs.writeFileSync(path.join(SITE, 'outils-liens.json'), JSON.stringify(Object.fromEntries(OUTILS.filter((o) => EN_LIGNE.has(o.id)).map((o) => [o.id, { fr: url(o, 'fr'), en: url(o, 'en') }]))) + '\n');
@@ -266,6 +293,7 @@ fs.writeFileSync(path.join(SITE, 'sitemap.xml'), `<?xml version="1.0" encoding="
 ${simples.map((u) => `  <url><loc>${BASE}${u}</loc><lastmod>${AUJOURDHUI}</lastmod></url>`).join('\n')}
 ${paire('/outils/', '/en/tools/')}
 ${OUTILS.map((o) => paire(url(o, 'fr'), url(o, 'en'))).join('\n')}
+${MODELES.map((m) => `  <url><loc>${BASE}/modeles/${m.slug}/</loc><lastmod>${AUJOURDHUI}</lastmod></url>`).join('\n')}
 </urlset>
 `);
 fs.writeFileSync(path.join(SITE, 'robots.txt'), `User-agent: *

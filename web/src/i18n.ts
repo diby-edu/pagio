@@ -10,6 +10,10 @@ export function setLang(l: Lang) { lang = l; store.set('pagio.lang', l); documen
 if (!fixed) document.documentElement.lang = lang;
 
 const FR = {
+  t_application_file: 'Dossier de candidature', d_application_file: 'CV, diplômes et lettre réunis en un seul PDF, sous la taille demandée (1 Mo, 2 Mo…).',
+  t_templates: 'Modèles de documents', d_templates: 'Lettre de démission, procuration, attestations… remplissez, Pagio crée le PDF.',
+  af_max: 'Taille maximale demandée', af_none: 'Pas de limite', af_title: 'Nom du fichier (facultatif)',
+  af_help: 'Mettez les pièces dans l’ordre (CV, lettre, diplômes…). Si le dossier dépasse la taille, Pagio allège les pages : tout reste lisible, mais le texte n’est plus sélectionnable.',
   t_digital_sign: 'Signature numérique', d_digital_sign: 'Signer un PDF de façon électronique : toute modification après la signature sera détectée.',
   t_verify_sign: 'Vérifier les signatures', d_verify_sign: 'Savoir si un PDF signé est intact, qui l’a signé et quand.',
   ds_name: 'Nom du signataire', ds_reason: 'Raison (facultatif)', ds_location: 'Lieu (facultatif)',
@@ -93,6 +97,10 @@ const FR = {
 };
 type Key = keyof typeof FR;
 const EN: Record<Key, string> = {
+  t_application_file: 'Application file', d_application_file: 'CV, diplomas and letter in a single PDF, under the required size (1 MB, 2 MB…).',
+  t_templates: 'Document templates', d_templates: 'Resignation letter, power of attorney, certificates… fill in, Pagio creates the PDF.',
+  af_max: 'Maximum size required', af_none: 'No limit', af_title: 'File name (optional)',
+  af_help: 'Put the documents in order (CV, letter, diplomas…). If the file is too big, Pagio lightens the pages: everything stays readable, but text can no longer be selected.',
   t_digital_sign: 'Digital signature', d_digital_sign: 'Sign a PDF electronically: any change made after signing will be detected.',
   t_verify_sign: 'Verify signatures', d_verify_sign: 'Find out whether a signed PDF is intact, who signed it and when.',
   ds_name: 'Signer name', ds_reason: 'Reason (optional)', ds_location: 'Place (optional)',

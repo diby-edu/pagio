@@ -143,3 +143,12 @@
 .pgw-view pre { margin: 0; white-space: pre-wrap; width: 100%; font-size: 13px; }
 .pgw-view ul { margin: 0; padding-left: 18px; width: 100%; }
 .pgw-sheet footer { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 10px; border-top: 1px solid var(--pg-line); font-size: 14px; }
+
+/* Modèles de documents : cartes de choix */
+.pgw-tpls { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.pgw-tpl { text-align: left; display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--pg-line); background: var(--pg-card); color: var(--pg-ink);
+  border-radius: 16px; padding: 14px; transition: transform .15s, border-color .15s, box-shadow .15s; }
+.pgw-tpl:hover { transform: translateY(-2px); border-color: var(--pg-b); box-shadow: 0 12px 26px -16px rgba(40, 30, 120, .5); }
+.pgw-tpl b { font-size: 15px; } .pgw-tpl span:last-child { font-size: 13px; color: var(--pg-muted); font-weight: 400; }
+.pgw-tag { align-self: flex-start; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #d9f5ea; color: #0b5d45; }
+.pgw-tag.prem { background: var(--pg-grad); color: #fff; }

@@ -21,6 +21,10 @@
  "en/extract-text-from-pdf",
  "scanner-document",
  "en/document-scanner",
+ "dossier-de-candidature-pdf",
+ "en/job-application-pdf",
+ "modeles-de-documents",
+ "en/document-templates",
  "carte-identite-recto-verso",
  "en/id-card-front-and-back",
  "images-en-pdf",
@@ -80,5 +84,13 @@
  "reconnaitre-document",
  "en/recognize-document",
  "outils",
- "en/tools"
+ "en/tools",
+ "modeles/lettre-de-demission",
+ "modeles/procuration",
+ "modeles/attestation-sur-l-honneur",
+ "modeles/demande-de-conge",
+ "modeles/attestation-d-hebergement",
+ "modeles/lettre-de-motivation",
+ "modeles/attestation-de-travail",
+ "modeles/resiliation-de-contrat"
 ]

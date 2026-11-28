@@ -263,3 +263,146 @@ export async function redactDocx(f: File, terms: string[], opts: { email: boolea
   const z = zip(entries.map((x) => ({ name: x.name, bytes: x.data })), `${base(f.name)}_masque.docx`);
   return { out: { ...z, type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }, count };
 }
+
+// ---------------------------------------------------------------- Étape 5 : dossier de candidature
+/** Photo (JPG, PNG, WEBP, HEIC lisible par le navigateur) → JPEG redimensionné (2000 px au plus), sens corrigé. */
+async function photoJpeg(f: File): Promise<Uint8Array> {
+  const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' }).catch(() => { throw new Error(`Image illisible : ${f.name}`); });
+  const s = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+  const ctx = c.getContext('2d')!; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+  return new Uint8Array(await (await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('image'))), 'image/jpeg', 0.88))).arrayBuffer());
+}
+
+/** Rendu de toutes les pages en images JPEG (résolution, qualité) : le moyen sûr d'atteindre une taille donnée. */
+async function rasterize(bytes: Uint8Array, dpi: number, quality: number, onPage?: (i: number, n: number) => void): Promise<Uint8Array> {
+  const doc = await pdfjsDoc(new Blob([bytes]));
+  const out = await PDFDocument.create();
+  for (let p = 1; p <= doc.numPages; p++) {
+    onPage?.(p, doc.numPages);
+    const page = await doc.getPage(p);
+    const v1 = page.getViewport({ scale: 1 }); const vp = page.getViewport({ scale: dpi / 72 });
+    const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const ctx = c.getContext('2d')!; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: ctx, viewport: vp, canvas: c } as never).promise;
+    const jpg = new Uint8Array(await (await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('image'))), 'image/jpeg', quality))).arrayBuffer());
+    const np = out.addPage([v1.width, v1.height]);
+    np.drawImage(await out.embedJpg(jpg), { x: 0, y: 0, width: v1.width, height: v1.height });
+  }
+  doc.destroy();
+  out.setProducer('Pagio'); out.setCreator('Pagio');
+  return out.save();
+}
+
+/**
+ * Un seul PDF à partir des pièces (PDF et photos, dans l'ordre), sous la taille maximale demandée (0 = sans limite).
+ * Si l'assemblage dépasse, les pages sont allégées par paliers (résolution et qualité) jusqu'à passer sous la limite.
+ */
+export async function applicationFile(files: File[], maxBytes: number, title: string, onStep?: (label: string) => void): Promise<{ out: Out; reduced: boolean; level: number }> {
+  const doc = await PDFDocument.create();
+  for (const f of files) {
+    if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') {
+      const src = await PDFDocument.load(await f.arrayBuffer()).catch(() => { throw new Error(`« ${f.name} » est protégé ou abîmé : déverrouillez-le ou réparez-le d’abord.`); });
+      for (const p of await doc.copyPages(src, src.getPageIndices())) doc.addPage(p);
+    } else {
+      const img = await doc.embedJpg(await photoJpeg(f));
+      // Page A4 dans le sens de la photo, avec une petite marge.
+      const [w, h] = img.width > img.height ? [842, 595] : [595, 842];
+      const s = Math.min((w - 40) / img.width, (h - 40) / img.height);
+      doc.addPage([w, h]).drawImage(img, { x: (w - img.width * s) / 2, y: (h - img.height * s) / 2, width: img.width * s, height: img.height * s });
+    }
+  }
+  if (title.trim()) doc.setTitle(title.trim());
+  doc.setProducer('Pagio'); doc.setCreator('Pagio');
+  let bytes = await doc.save({ useObjectStreams: true });
+  const name = `${title.trim() ? title.trim().replace(/[\/:*?"<>|]+/g, '').replace(/\s+/g, '_') : 'Dossier_candidature'}.pdf`;
+  if (!maxBytes || bytes.length <= maxBytes) return { out: { name, bytes, type: PDF }, reduced: false, level: 0 };
+  // Paliers : du plus net au plus léger.
+  const levels: [number, number][] = [[150, 0.75], [120, 0.66], [100, 0.58], [85, 0.5], [72, 0.42], [60, 0.35]];
+  let best = bytes;
+  for (let i = 0; i < levels.length; i++) {
+    const [dpi, q] = levels[i];
+    const small = await rasterize(bytes, dpi, q, (p, n) => onStep?.(`Allègement (palier ${i + 1}) : page ${p} sur ${n}`));
+    if (small.length < best.length) best = small;
+    if (small.length <= maxBytes) return { out: { name, bytes: small, type: PDF }, reduced: true, level: i + 1 };
+  }
+  const mo = (n: number) => (n < 1048576 ? `${Math.round(n / 1024)} Ko` : `${(n / 1048576).toFixed(1)} Mo`);
+  throw new Error(`Impossible de descendre sous ${mo(maxBytes)} : le plus léger obtenu fait ${mo(best.length)}. Retirez des pages ou choisissez une taille plus grande.`);
+}
+
+// ---------------------------------------------------------------- Étape 5 : modèles de documents
+export interface Champ { k: string; label: string; type?: 'text' | 'textarea' | 'date'; requis?: boolean; placeholder?: string }
+export interface Modele {
+  slug: string; nom: string; premium: boolean; disposition: 'lettre' | 'attestation'; titre?: string; court: string; intro: string; mots: string[];
+  champs: Champ[]; destinataire?: string[]; objet?: string; corps: string[]; signatures?: string[];
+}
+const frDate = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : v);
+/**
+ * Remplace {{cle}} par la saisie. Une ligne « A|B » : la dernière variante dont tous les champs sont remplis.
+ * Renvoie null si un champ de la ligne est vide (la ligne disparaît), sauf `keepEmpty` (texte avec « … »).
+ */
+function fill(line: string, v: Record<string, string>, keepEmpty = false): string | null {
+  const parts = line.split('|');
+  const ok = (p: string) => [...p.matchAll(/\{\{(\w+)\}\}/g)].every((m) => (v[m[1]] || '').trim());
+  const pick = [...parts].reverse().find(ok) ?? (keepEmpty ? parts[0] : null);
+  if (pick === null) return null;
+  return pick.replace(/\{\{(\w+)\}\}/g, (_, k) => (v[k] || '').trim() || '…');
+}
+/** Lettre ou attestation mise en page sur A4 (marges 2 cm, Helvetica), prête à imprimer et signer. */
+export async function renderModele(m: Modele, values: Record<string, string>): Promise<Out> {
+  const miss = m.champs.filter((c) => c.requis && !(values[c.k] || '').trim());
+  if (miss.length) throw new Error(`À remplir : ${miss.map((c) => c.label).join(', ')}.`);
+  const v: Record<string, string> = {};
+  for (const c of m.champs) v[c.k] = c.type === 'date' ? frDate(values[c.k] || '') : (values[c.k] || '');
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica); const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const W = 595.28, H = 841.89, L = 57, R = W - 57, maxW = R - L, ink = rgb(0.08, 0.08, 0.12);
+  let page = pdf.addPage([W, H]); let y = H - 60;
+  const need = (h: number) => { if (y - h < 60) { page = pdf.addPage([W, H]); y = H - 60; } };
+  const wrap = (text: string, f = font, size = 11.5, width = maxW) => {
+    const lines: string[] = [];
+    for (const para of safe(text).split('\n')) {
+      let cur = '';
+      for (const word of para.split(/\s+/)) { const t = cur ? `${cur} ${word}` : word; if (f.widthOfTextAtSize(t, size) > width && cur) { lines.push(cur); cur = word; } else cur = t; }
+      lines.push(cur);
+    }
+    return lines;
+  };
+  const write = (text: string, opts: { f?: typeof font; size?: number; align?: 'left' | 'right' | 'center'; gap?: number } = {}) => {
+    const f = opts.f || font; const size = opts.size || 11.5;
+    for (const ln of wrap(text, f, size)) {
+      need(size * 1.5);
+      const w = f.widthOfTextAtSize(ln, size);
+      const x = opts.align === 'right' ? R - w : opts.align === 'center' ? (W - w) / 2 : L;
+      page.drawText(ln, { x, y, size, font: f, color: ink }); y -= size * 1.45;
+    }
+    y -= opts.gap ?? 0;
+  };
+  const lieuDate = fill('{{ville}}, le {{date}}', v, true)!;
+  if (m.disposition === 'lettre') {
+    // Expéditeur (en haut à gauche), destinataire (à droite), lieu et date, objet.
+    for (const k of ['nom', 'adresse', 'contact']) if ((v[k] || '').trim()) write(v[k], { f: k === 'nom' ? bold : font });
+    y -= 18;
+    for (const d of m.destinataire || []) { const t = fill(d, v); if (t) write(t, { align: 'right', f: d === m.destinataire![0] ? bold : font }); }
+    y -= 14; write(lieuDate, { align: 'right', gap: 22 });
+    if (m.objet) { const o = fill(m.objet, v, true)!; write(`Objet : ${o}`, { f: bold, gap: 18 }); }
+  } else {
+    y -= 30; write(m.titre || m.nom.toUpperCase(), { f: bold, size: 17, align: 'center', gap: 34 });
+  }
+  for (const c of m.corps) { const t = fill(c, v, true); if (t) write(t, { gap: 9 }); }
+  y -= 10;
+  if (m.disposition === 'attestation') write(`Fait à ${lieuDate}`, { align: 'right', gap: 30 });
+  const sigs = (m.signatures || [v.nom || '']).map((s) => fill(s, v, true)!).filter(Boolean);
+  // Signature : le nom (ou la mention) puis un espace blanc pour signer à la main.
+  need(110);
+  if (sigs.length === 1) write(sigs[0], { align: 'right', f: bold });
+  else {
+    const colW = maxW / sigs.length;
+    let lowest = y;
+    sigs.forEach((s, i) => { const lines = wrap(s, bold, 10, colW - 16); lines.forEach((ln, j) => page.drawText(ln, { x: L + i * colW, y: y - j * 13, size: 10, font: bold, color: ink })); lowest = Math.min(lowest, y - lines.length * 13); });
+    y = lowest;
+  }
+  y -= 70;
+  pdf.setTitle(m.nom); pdf.setProducer('Pagio'); pdf.setCreator('Pagio');
+  return { name: `${m.nom.replace(/[’']/g, '').replace(/\s+/g, '_')}.pdf`, bytes: await pdf.save(), type: PDF };
+}
