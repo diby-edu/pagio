@@ -113,7 +113,8 @@ Décision : **pas de notifications pour les utilisateurs** ; Firebase sert seule
 - [x] **Vague 3** (fait le 25/11) : **OCR** (français et anglais, OCRmyPDF), **PDF en Word**, **PDF en PowerPoint**.
       Correction au passage : LibreOffice refusait d'ouvrir les PDF sous le compte sans droits (mauvais groupe) ; PDF en Word
       remarche aussi pour l'application Android.
-      - [ ] Reste : **PDF en Excel** (LibreOffice ne sait pas : passera par l'extraction de tableaux, étape 6).
+      - [x] **PDF en Excel retiré** (28/11, votre décision) : désactivé dans l'application, page du site supprimée, anciennes
+        adresses redirigées vers « Extraire les tableaux » (IA, étape 6), qui couvre ce besoin.
 - [x] **File d'attente** des traitements lourds : 2 à la fois, **Premium passe devant**, 30 en attente au plus, 2 min d'attente
       maximum ; visible dans *Système* (en attente, servis, refusés). Passer au VPS **KVM 2** quand l'usage augmente.
 - [x] Chaque outil serveur respecte *Outils et limites* (désactivé, Premium seulement, taille maximale) ; compte obligatoire.
